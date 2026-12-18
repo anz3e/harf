@@ -13,51 +13,42 @@ class ActionBarStateTest {
         SuggestedWordInfo(word, "", 100, kind, null, 0, 0)
 
     @Test
-    fun commonPrefixLengthHandlesSharedPrefixesAndEmojiSurrogates() {
-        assertEquals(3, commonPrefixLength("now", "now can"))
-        assertEquals(1, commonPrefixLength("sounds", "smooth"))
-        assertEquals(2, commonPrefixLength("small", "smoothly"))
-        assertEquals(0, commonPrefixLength("hello", "Hello"))
-        assertEquals(0, commonPrefixLength("", "nowhere"))
-        // Two different astral emojis share high surrogate \uD83D; must not split it.
-        assertEquals(0, commonPrefixLength("😀", "😂"))
-        assertEquals(2, commonPrefixLength("😊", "😊"))
+    fun dissolveAlphasClearOutgoingFastBeforeIncomingPeaks() {
+        val (out0, in0) = computeDissolveAlphas(0f)
+        assertEquals(1f, out0, 1e-4f)
+        assertEquals(0f, in0, 1e-4f)
+
+        val (outMid, inMid) = computeDissolveAlphas(0.40f)
+        assertEquals(0f, outMid, 1e-4f)
+        assertEquals(0.2f, inMid, 1e-4f)
+
+        val (outEnd, inEnd) = computeDissolveAlphas(1f)
+        assertEquals(0f, outEnd, 1e-4f)
+        assertEquals(1f, inEnd, 1e-4f)
+
+        // Clamped safely for out-of-range values.
+        assertEquals(1f to 0f, computeDissolveAlphas(-0.5f))
+        assertEquals(0f to 1f, computeDissolveAlphas(1.5f))
     }
 
     @Test
-    fun staggeredCharAlphaKeepsSharedPrefixSolidAndWavesTails() {
-        // Shared prefix [0..2) ("sm") stays solid on incoming and hidden on outgoing.
-        assertEquals(1f, staggeredCharAlpha(0, startIndex = 2, totalCount = 6, progress = 0.5f, incoming = true), 1e-4f)
-        assertEquals(0f, staggeredCharAlpha(0, startIndex = 2, totalCount = 6, progress = 0.5f, incoming = false), 1e-4f)
-
-        // At progress = 0, outgoing tail is fully opaque and incoming tail is fully hidden (zero blink).
-        assertEquals(1f, staggeredCharAlpha(2, startIndex = 2, totalCount = 6, progress = 0f, incoming = false), 1e-4f)
-        assertEquals(0f, staggeredCharAlpha(2, startIndex = 2, totalCount = 6, progress = 0f, incoming = true), 1e-4f)
-
-        // At progress = 1, outgoing tail is hidden and incoming tail is fully opaque.
-        assertEquals(0f, staggeredCharAlpha(5, startIndex = 2, totalCount = 6, progress = 1f, incoming = false), 1e-4f)
-        assertEquals(1f, staggeredCharAlpha(5, startIndex = 2, totalCount = 6, progress = 1f, incoming = true), 1e-4f)
-
-        // Mid-wave: incoming fades left-to-right (earlier index brighter than later index).
-        val inFirst = staggeredCharAlpha(2, startIndex = 2, totalCount = 6, progress = 0.4f, incoming = true)
-        val inLast = staggeredCharAlpha(5, startIndex = 2, totalCount = 6, progress = 0.4f, incoming = true)
-        assertTrue("Incoming wave should reveal left-to-right", inFirst > inLast)
-
-        // Mid-wave: outgoing fades right-to-left (later index fades out before earlier index).
-        val outFirst = staggeredCharAlpha(2, startIndex = 2, totalCount = 6, progress = 0.4f, incoming = false)
-        val outLast = staggeredCharAlpha(5, startIndex = 2, totalCount = 6, progress = 0.4f, incoming = false)
-        assertTrue("Outgoing wave should dissolve right-to-left", outFirst > outLast)
+    fun burstAndInFlightInterruptionsSnapInsteadOfStrobing() {
+        assertTrue(shouldSnapInsteadOfDissolve(elapsedMs = 80L, wasAnimating = false))
+        assertTrue(shouldSnapInsteadOfDissolve(elapsedMs = 139L, wasAnimating = false))
+        assertTrue(shouldSnapInsteadOfDissolve(elapsedMs = 500L, wasAnimating = true))
+        assertFalse(shouldSnapInsteadOfDissolve(elapsedMs = 140L, wasAnimating = false))
+        assertFalse(shouldSnapInsteadOfDissolve(elapsedMs = 300L, wasAnimating = false))
     }
 
     @Test
-    fun resolveSuggestionSlotsKeepsStableRolesWithoutMusicalChairs() {
+    fun enhancedSlotsKeepVerbatimOnlyOnAutocorrectCaseInsensitiveAndPinStickySides() {
         val typed = wordInfo("ther", SuggestedWordInfo.KIND_TYPED)
         val there = wordInfo("there")
         val their = wordInfo("their")
         val theres = wordInfo("there's")
         val smile = wordInfo("😊", SuggestedWordInfo.KIND_EMOJI_SUGGESTION)
 
-        // Mid-word with autocorrect: Left = verbatim, Center = primary, Right = runner-up.
+        // Autocorrect ON: verbatim on Left, autocorrect on Center, runner-up on Right.
         val autoLayout = SuggestionLayout(
             autocorrectMatch = there,
             sortedMatches = listOf(their, theres),
@@ -68,53 +59,99 @@ class ActionBarStateTest {
             swipePrimaryElement = null,
             presentableSuggestions = listOf(typed, there, their, theres)
         )
-        val autoSlots = resolveSuggestionSlots(autoLayout)
-        assertFalse(autoSlots.isSingleSlot)
+        val autoSlots = resolveSuggestionSlots(autoLayout, animateSuggestions = true, willAutoCorrect = true)
         assertEquals("ther", autoSlots.left?.mWord)
         assertEquals("there", autoSlots.center?.mWord)
         assertEquals("their", autoSlots.right?.mWord)
 
-        // Exact typed match (autocorrect off): no duplicate verbatim; Center stays "there", Right stays "their".
-        val exactTyped = wordInfo("there", SuggestedWordInfo.KIND_TYPED)
-        val exactLayout = SuggestionLayout(
-            autocorrectMatch = null,
-            sortedMatches = listOf(there, theres, their),
+        // Case-insensitive verbatim dedup: "samsung" vs "Samsung" does not waste Left.
+        val samsungTyped = wordInfo("samsung", SuggestedWordInfo.KIND_TYPED)
+        val samsungCap = wordInfo("Samsung")
+        val samsungs = wordInfo("samsung's")
+        val samsungLayout = SuggestionLayout(
+            autocorrectMatch = samsungCap,
+            sortedMatches = listOf(samsungs, there),
             emojiMatches = emptyList(),
-            verbatimWord = exactTyped,
+            verbatimWord = samsungTyped,
             areSuggestionsClueless = false,
             isGestureBatch = false,
             swipePrimaryElement = null,
-            presentableSuggestions = listOf(exactTyped, there, theres, their)
+            presentableSuggestions = listOf(samsungTyped, samsungCap, samsungs, there)
         )
-        val exactSlots = resolveSuggestionSlots(exactLayout)
-        assertFalse(exactSlots.isSingleSlot)
-        assertEquals("there's", exactSlots.left?.mWord)
-        assertEquals("there", exactSlots.center?.mWord)
-        assertEquals("their", exactSlots.right?.mWord)
+        val samsungSlots = resolveSuggestionSlots(samsungLayout, animateSuggestions = true, willAutoCorrect = true)
+        assertEquals("samsung's", samsungSlots.left?.mWord)
+        assertEquals("Samsung", samsungSlots.center?.mWord)
+        assertEquals("there", samsungSlots.right?.mWord)
 
-        // Emoji always anchors in the Right slot (like Samsung).
-        val emojiSlots = resolveSuggestionSlots(exactLayout.copy(emojiMatches = listOf(smile)))
-        assertEquals("there's", emojiSlots.left?.mWord)
+        // Autocorrect OFF: verbatim is NOT shown; surviving Right word ("their") stays pinned in Right!
+        val nonAutoLayout = SuggestionLayout(
+            autocorrectMatch = null,
+            sortedMatches = listOf(there, their, theres),
+            emojiMatches = emptyList(),
+            verbatimWord = typed,
+            areSuggestionsClueless = false,
+            isGestureBatch = false,
+            swipePrimaryElement = null,
+            presentableSuggestions = listOf(typed, there, their, theres)
+        )
+        val stickySlots = resolveSuggestionSlots(
+            layout = nonAutoLayout,
+            animateSuggestions = true,
+            willAutoCorrect = false,
+            prevLeftWord = "ther",
+            prevRightWord = "their"
+        )
+        assertEquals("there's", stickySlots.left?.mWord)
+        assertEquals("there", stickySlots.center?.mWord)
+        assertEquals("their", stickySlots.right?.mWord)
+
+        // Emoji anchors on Right in enhanced mode.
+        val emojiSlots = resolveSuggestionSlots(nonAutoLayout.copy(emojiMatches = listOf(smile)), animateSuggestions = true, willAutoCorrect = false)
+        assertEquals("their", emojiSlots.left?.mWord)
         assertEquals("there", emojiSlots.center?.mWord)
         assertEquals("😊", emojiSlots.right?.mWord)
+    }
 
-        // Gesture batch uses single centered slot.
-        val gestureSlots = resolveSuggestionSlots(
+    @Test
+    fun disabledAnimateSuggestionsRestoresStockFutoSlotLayout() {
+        val typed = wordInfo("ther", SuggestedWordInfo.KIND_TYPED)
+        val there = wordInfo("there")
+        val their = wordInfo("their")
+        val smile = wordInfo("😊", SuggestedWordInfo.KIND_EMOJI_SUGGESTION)
+
+        val autoLayout = SuggestionLayout(
+            autocorrectMatch = there,
+            sortedMatches = listOf(their),
+            emojiMatches = listOf(smile),
+            verbatimWord = typed,
+            areSuggestionsClueless = false,
+            isGestureBatch = false,
+            swipePrimaryElement = null,
+            presentableSuggestions = listOf(typed, there, their)
+        )
+        val stockSlots = resolveSuggestionSlots(autoLayout, animateSuggestions = false, willAutoCorrect = true)
+        assertFalse(stockSlots.isSingleSlot)
+        assertEquals("😊", stockSlots.left?.mWord)
+        assertEquals("there", stockSlots.center?.mWord)
+        assertEquals("ther", stockSlots.right?.mWord)
+
+        val singleStock = resolveSuggestionSlots(
             SuggestionLayout(
                 autocorrectMatch = null,
                 sortedMatches = emptyList(),
                 emojiMatches = emptyList(),
                 verbatimWord = typed,
                 areSuggestionsClueless = false,
-                isGestureBatch = true,
+                isGestureBatch = false,
                 swipePrimaryElement = null,
                 presentableSuggestions = listOf(typed)
-            )
+            ),
+            animateSuggestions = false,
+            willAutoCorrect = false
         )
-        assertTrue(gestureSlots.isSingleSlot)
-        assertNull(gestureSlots.left)
-        assertEquals("ther", gestureSlots.center?.mWord)
-        assertNull(gestureSlots.right)
+        assertTrue(singleStock.isSingleSlot)
+        assertNull(singleStock.left)
+        assertEquals("ther", singleStock.center?.mWord)
     }
 
     @Test

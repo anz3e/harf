@@ -2,6 +2,18 @@
 
 All notable changes to Harf Keyboard are documented here.
 
+## [0.32] - 2026-12-19
+
+### Added
+- **`Animate suggestions` setting** (*Settings → Text Prediction*): toggles Harf's enhanced suggestion strip UX on/off (turning it off restores exact stock FUTO suggestion strip behavior, layout, timing, and `"quotes"`).
+
+### Changed
+- **Draw-phase cadence-gated suggestion crossfade (`ActionBar.kt`):** Replaced per-codepoint `SpanStyle` waves with cached intact `TextLayoutResult` rendering (0 recompositions/frame, intact Urdu cursive ligatures and ZWJ emojis). Rapid typing bursts (`< 140ms` or mid-fade interruption) snap crisply at `0ms` (zero strobing or double-vision); settled swaps (Space, word commit, swipe, pause `≥ 140ms`) run a `100ms` asymmetric crossfade (`0..40ms` outgoing, `25..100ms` incoming). Also fixed `AutoFitText` `0×0` `NaN` division, `Offset.Zero` scale pivot, and `LocalLayoutDirection` RTL support.
+- **Sticky side slots, burst debounce & quoteless verbatim pill (`ActionBar.kt`, `GeneralIME.kt`):** Added an `80ms` mid-word typing debounce (Space-commit remains instant via `ensureSuggestionsCompleted()`), pinned surviving Left/Right side candidates to their existing slots, limited verbatim Left display to active autocorrect overrides (case-insensitively deduped) with a subtle tinted pill background instead of `"quotes"`, and held the last non-empty suggestions during the `200ms` settle before Tools.
+
+### Tests
+- Updated `ActionBarStateTest` for asymmetric dissolve alphas, burst/interruption snapping, sticky side slots, case-insensitive verbatim dedup, and stock FUTO fallback when disabled.
+
 ## [0.31] - 2026-12-18
 
 ### Changed

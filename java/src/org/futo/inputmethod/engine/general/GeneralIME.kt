@@ -43,6 +43,7 @@ import org.futo.inputmethod.latin.common.InputPointers
 import org.futo.inputmethod.latin.inputlogic.InputLogic
 import org.futo.inputmethod.latin.settings.Settings
 import org.futo.inputmethod.latin.suggestions.SuggestionStripViewAccessor
+import org.futo.inputmethod.latin.uix.AnimateSuggestionsSetting
 import org.futo.inputmethod.latin.uix.SettingsKey
 import org.futo.inputmethod.latin.uix.actions.throwIfDebug
 import org.futo.inputmethod.latin.uix.getSetting
@@ -566,7 +567,11 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
 
         val seqId = sequenceId.incrementAndGet()
 
+        val animateSuggestions = helper.context.getSetting(AnimateSuggestionsSetting)
         val delayTime = when {
+            // Smooth burst delay mid-word (like Samsung) while Space commit stays instant via ensureSuggestionsCompleted().
+            animateSuggestions && inputLogic.mWordComposer.isComposingWord -> 80L
+
             // With transformer off keep 40ms static delay for legacy reasons (less battery use)
             languageModelFacilitator.shouldPassThroughToLegacy() -> 40L
 

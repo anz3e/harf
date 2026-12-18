@@ -3,6 +3,7 @@ package org.futo.inputmethod.latin.uix
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import android.view.View
 import androidx.annotation.RequiresApi
@@ -46,6 +47,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.ButtonDefaults
@@ -95,6 +97,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -105,9 +108,8 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ExperimentalTextApi
-import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -124,6 +126,7 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import kotlinx.coroutines.delay
 import org.futo.inputmethod.engine.ExpandableSuggestionBarConfiguration
@@ -196,6 +199,11 @@ val ActionBarScrollOffsetSetting = SettingsKey(
     0
 )
 
+val AnimateSuggestionsSetting = SettingsKey(
+    booleanPreferencesKey("animate_suggestions"),
+    true
+)
+
 // Order matters: the transition direction slides a higher-ordinal mode in from the right.
 // Tools covers both the empty-editor tool row and expanded actions so emptying the editor
 // with actions open stays put instead of sliding ActionItems against itself.
@@ -205,7 +213,10 @@ private enum class ActionBarMode {
 }
 
 private val SuggestionMotionEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-private const val SUGGESTION_DISSOLVE_MS = 180
+private const val SUGGESTION_DISSOLVE_MS = 100
+private const val SUGGESTION_BURST_THRESHOLD_MS = 140L
+private const val SUGGESTION_OUT_END = 0.40f
+private const val SUGGESTION_IN_START = 0.25f
 private const val EMPTY_SUGGESTIONS_SETTLE_MS = 200L
 
 internal fun shouldShowToolsMode(
@@ -217,65 +228,15 @@ internal fun shouldShowToolsMode(
 ): Boolean = !editorHasText || hasTextSelection || isActionsExpanded ||
     (!hasVisibleSuggestions && emptySuggestionsSettled)
 
-internal fun commonPrefixLength(a: String, b: String): Int {
-    val limit = minOf(a.length, b.length)
-    var i = 0
-    while (i < limit && a[i] == b[i]) {
-        i++
-    }
-    // Avoid splitting a UTF-16 surrogate pair across prefix/tail.
-    if (i > 0 && i < limit && Character.isHighSurrogate(a[i - 1])) {
-        i--
-    }
-    return i
+internal fun computeDissolveAlphas(progress: Float): Pair<Float, Float> {
+    val p = progress.coerceIn(0f, 1f)
+    val outAlpha = (1f - (p / SUGGESTION_OUT_END)).coerceIn(0f, 1f)
+    val inAlpha = ((p - SUGGESTION_IN_START) / (1f - SUGGESTION_IN_START)).coerceIn(0f, 1f)
+    return outAlpha to inAlpha
 }
 
-internal fun staggeredCharAlpha(
-    charIndex: Int,
-    startIndex: Int,
-    totalCount: Int,
-    progress: Float,
-    incoming: Boolean,
-): Float {
-    if (charIndex < startIndex) return if (incoming) 1f else 0f
-    val tailCount = totalCount - startIndex
-    if (tailCount <= 0) return if (incoming) 1f else 0f
-    val order = if (incoming) charIndex - startIndex else (totalCount - 1) - charIndex
-    val staggerSpan = 0.45f
-    val charWindow = 1f - staggerSpan
-    val charStart = if (tailCount <= 1) 0f else (order.toFloat() / (tailCount - 1)) * staggerSpan
-    val localT = ((progress - charStart) / charWindow).coerceIn(0f, 1f)
-    return if (incoming) localT else (1f - localT)
-}
-
-private fun buildWaveAnnotatedString(
-    text: String,
-    commonPrefixChars: Int,
-    baseColor: Color,
-    progress: Float,
-    incoming: Boolean,
-): AnnotatedString {
-    val totalCodePoints = text.codePointCount(0, text.length)
-    val prefixCodePoints = text.codePointCount(0, commonPrefixChars.coerceIn(0, text.length))
-    return buildAnnotatedString {
-        append(text)
-        var offset = 0
-        var cpIndex = 0
-        while (offset < text.length) {
-            val count = Character.charCount(text.codePointAt(offset))
-            val alpha = staggeredCharAlpha(cpIndex, prefixCodePoints, totalCodePoints, progress, incoming)
-            if (alpha < 0.999f) {
-                addStyle(
-                    SpanStyle(color = baseColor.copy(alpha = baseColor.alpha * alpha)),
-                    offset,
-                    offset + count
-                )
-            }
-            offset += count
-            cpIndex++
-        }
-    }
-}
+internal fun shouldSnapInsteadOfDissolve(elapsedMs: Long, wasAnimating: Boolean): Boolean =
+    elapsedMs < SUGGESTION_BURST_THRESHOLD_MS || wasAnimating
 
 
 interface ImportantNotice {
@@ -335,7 +296,7 @@ fun AutoFitText(
     text: String,
     modifier: Modifier = Modifier,
     style: TextStyle = TextStyle.Default,
-    layoutDirection: LayoutDirection = LayoutDirection.Ltr
+    layoutDirection: LayoutDirection? = null
 ) {
     AutoFitText(
         text = AnnotatedString(text),
@@ -351,12 +312,13 @@ fun AutoFitText(
     text: AnnotatedString,
     modifier: Modifier = Modifier,
     style: TextStyle = TextStyle.Default,
-    layoutDirection: LayoutDirection = LayoutDirection.Ltr
+    layoutDirection: LayoutDirection? = null
 ) {
+    val resolvedDirection = layoutDirection ?: LocalLayoutDirection.current
     val measurer = rememberTextMeasurer()
-
-    Canvas(modifier = modifier.fillMaxSize(), contentDescription = text.text) {
-        val measurement = measurer.measure(
+    val density = LocalDensity.current
+    val measurement = remember(text, style, resolvedDirection, density) {
+        measurer.measure(
             text = text,
             style = style,
             overflow = TextOverflow.Visible,
@@ -364,20 +326,140 @@ fun AutoFitText(
             maxLines = 1,
             constraints = Constraints(
                 maxWidth = Int.MAX_VALUE,
-                maxHeight = ceil(this.size.height).roundToInt()
+                maxHeight = Int.MAX_VALUE
             ),
-            layoutDirection = layoutDirection,
-            density = this
+            layoutDirection = resolvedDirection,
+            density = density
         )
+    }
 
+    Canvas(modifier = modifier.fillMaxSize(), contentDescription = text.text) {
+        if (size.width <= 0f || size.height <= 0f || measurement.size.width <= 0) return@Canvas
         val scale = (size.width / measurement.size.width).coerceAtMost(1.0f)
-
-        translate(left = (scale * (size.width - measurement.size.width)) / 2.0f, top = size.height / 2 - measurement.size.height / 2) {
-            scale(scaleX = scale, scaleY = 1.0f) {
-                drawText(
-                    measurement
-                )
+        val drawnWidth = measurement.size.width * scale
+        translate(
+            left = (size.width - drawnWidth) / 2.0f,
+            top = (size.height - measurement.size.height) / 2.0f
+        ) {
+            scale(scaleX = scale, scaleY = 1.0f, pivot = Offset.Zero) {
+                drawText(measurement)
             }
+        }
+    }
+}
+
+/**
+ * Draw-phase cadence-gated cross-dissolve for intact shaped [TextLayoutResult]s:
+ * - Rapid typing bursts (< 140ms between slot changes or interrupting an active fade) snap in 0ms
+ *   so fast typing stays razor-crisp with zero strobing or double-vision.
+ * - Settled replacements (Space/commit, swipe, pause >= 140ms) run a 100ms asymmetric crossfade
+ *   (outgoing 1->0 over 0..40ms, incoming 0->1 over 25..100ms) strictly in the draw phase
+ *   (0 recompositions/frame, intact Urdu ligatures & ZWJ emojis).
+ */
+@OptIn(ExperimentalTextApi::class)
+@Composable
+private fun CrossDissolveAutoFitText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle.Default,
+    resetKey: Int = 0,
+) {
+    val resolvedDirection = LocalLayoutDirection.current
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val currentLayout = remember(text, style, resolvedDirection, density) {
+        if (text.isEmpty()) {
+            null
+        } else {
+            measurer.measure(
+                text = AnnotatedString(text),
+                style = style,
+                overflow = TextOverflow.Visible,
+                softWrap = false,
+                maxLines = 1,
+                constraints = Constraints(maxWidth = Int.MAX_VALUE, maxHeight = Int.MAX_VALUE),
+                layoutDirection = resolvedDirection,
+                density = density
+            )
+        }
+    }
+
+    val progress = remember(resetKey) { Animatable(1f) }
+    val state = remember(resetKey) {
+        object {
+            var committedText: String = text
+            var committedLayout: TextLayoutResult? = currentLayout
+            var outgoingLayout: TextLayoutResult? = null
+            var lastChangeMs: Long = 0L
+        }
+    }
+
+    LaunchedEffect(text, resetKey) {
+        if (text != state.committedText) {
+            val prevLayout = state.committedLayout
+            val now = SystemClock.uptimeMillis()
+            val elapsed = if (state.lastChangeMs == 0L) Long.MAX_VALUE else (now - state.lastChangeMs)
+            val snap = shouldSnapInsteadOfDissolve(elapsed, progress.value < 1f) ||
+                prevLayout == null || currentLayout == null
+            state.lastChangeMs = now
+            state.committedText = text
+            state.committedLayout = currentLayout
+            if (snap) {
+                state.outgoingLayout = null
+                progress.snapTo(1f)
+            } else {
+                state.outgoingLayout = prevLayout
+                progress.snapTo(0f)
+                progress.animateTo(
+                    1f,
+                    tween(SUGGESTION_DISSOLVE_MS, easing = SuggestionMotionEasing)
+                )
+                state.outgoingLayout = null
+            }
+        } else {
+            state.committedLayout = currentLayout
+        }
+    }
+
+    Canvas(modifier = modifier.fillMaxSize(), contentDescription = text) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
+
+        fun drawFit(layout: TextLayoutResult, alpha: Float) {
+            if (layout.size.width <= 0 || alpha <= 0.001f) return
+            val scale = (size.width / layout.size.width).coerceAtMost(1.0f)
+            val drawnWidth = layout.size.width * scale
+            translate(
+                left = (size.width - drawnWidth) / 2.0f,
+                top = (size.height - layout.size.height) / 2.0f
+            ) {
+                scale(scaleX = scale, scaleY = 1.0f, pivot = Offset.Zero) {
+                    drawText(layout, alpha = alpha)
+                }
+            }
+        }
+
+        val pendingTransition = text != state.committedText
+        if (pendingTransition) {
+            val now = SystemClock.uptimeMillis()
+            val elapsed = if (state.lastChangeMs == 0L) Long.MAX_VALUE else (now - state.lastChangeMs)
+            val willSnap = shouldSnapInsteadOfDissolve(elapsed, progress.value < 1f) ||
+                state.committedLayout == null || currentLayout == null
+            if (willSnap) {
+                currentLayout?.let { drawFit(it, 1f) }
+            } else {
+                // Frame 0 of a settled dissolve holds the outgoing word so there is zero flash.
+                state.committedLayout?.let { drawFit(it, 1f) }
+            }
+            return@Canvas
+        }
+
+        val p = progress.value
+        if (p < 1f) {
+            val (outAlpha, inAlpha) = computeDissolveAlphas(p)
+            state.outgoingLayout?.let { drawFit(it, outAlpha) }
+            currentLayout?.let { drawFit(it, inAlpha) }
+        } else {
+            currentLayout?.let { drawFit(it, 1f) }
         }
     }
 }
@@ -405,6 +487,8 @@ fun RowScope.SuggestionItem(
     onLongClick: () -> Unit,
     forcePrimary: Boolean,
     isEmoji: Boolean,
+    animateSuggestions: Boolean = false,
+    editorSession: Int = 0,
 ) {
     val wordInfo = if (idx >= 0) words.getInfoOrNull(idx) else null
     val isVerbatim = wordInfo?.kind == KIND_TYPED
@@ -458,42 +542,11 @@ fun RowScope.SuggestionItem(
 
     val displayText = when {
         word == null -> ""
-        isVerbatim -> '"' + word + '"'
+        isVerbatim && !animateSuggestions -> '"' + word + '"'
         else -> word
     }
     val renderStyle = if (isVerbatim) baseTextStyle.copy(fontStyle = FontStyle.Italic) else baseTextStyle
-
-    // Samsung-style letter-wave cross-dissolve (180ms): zero vertical/horizontal bounce.
-    // Shared prefix letters stay 100% solid while outgoing tail dissolves right-to-left
-    // underneath incoming tail dissolving left-to-right.
-    val morphProgress = remember { Animatable(1f) }
-    var incomingWord by remember { mutableStateOf(displayText) }
-    var outgoingWord by remember { mutableStateOf("") }
-    var outgoingStyle by remember { mutableStateOf(renderStyle) }
-    var incomingStyle by remember { mutableStateOf(renderStyle) }
-
-    LaunchedEffect(displayText) {
-        if (displayText != incomingWord) {
-            outgoingWord = incomingWord
-            outgoingStyle = incomingStyle
-            incomingWord = displayText
-            incomingStyle = renderStyle
-            morphProgress.snapTo(0f)
-            morphProgress.animateTo(
-                1f,
-                tween(SUGGESTION_DISSOLVE_MS, easing = SuggestionMotionEasing)
-            )
-            outgoingWord = ""
-        } else {
-            incomingStyle = renderStyle
-        }
-    }
-
-    val isNewTransition = displayText != incomingWord
-    val activeOldWord = if (isNewTransition) incomingWord else outgoingWord
-    val activeOldStyle = if (isNewTransition) incomingStyle else outgoingStyle
-    val activeProgress = if (isNewTransition) 0f else morphProgress.value
-    val isDissolving = activeProgress < 1f && (activeOldWord.isNotEmpty() || displayText.isNotEmpty())
+    val verbatimPillColor = LocalKeyboardScheme.current.keyboardContainer.copy(alpha = 0.72f)
 
     Box(
         modifier = textButtonModifier
@@ -508,32 +561,26 @@ fun RowScope.SuggestionItem(
             .testTag("SuggestionItem"),
     ) {
         CompositionLocalProvider(LocalContentColor provides color) {
-            val slotModifier = Modifier
-                .align(Center)
-                .padding(2.dp)
-                .testTag("SuggestionItemText")
-            if (isDissolving) {
-                val commonChars = commonPrefixLength(activeOldWord, displayText)
-                if (activeOldWord.length > commonChars) {
-                    val outAnnotated = buildWaveAnnotatedString(
-                        text = activeOldWord,
-                        commonPrefixChars = commonChars,
-                        baseColor = activeOldStyle.color,
-                        progress = activeProgress,
-                        incoming = false
-                    )
-                    AutoFitText(outAnnotated, style = activeOldStyle, modifier = slotModifier)
-                }
-                if (displayText.isNotEmpty()) {
-                    val inAnnotated = buildWaveAnnotatedString(
-                        text = displayText,
-                        commonPrefixChars = commonChars,
-                        baseColor = renderStyle.color,
-                        progress = activeProgress,
-                        incoming = true
-                    )
-                    AutoFitText(inAnnotated, style = renderStyle, modifier = slotModifier)
-                }
+            val slotModifier = if (isVerbatim && animateSuggestions && word != null) {
+                Modifier
+                    .align(Center)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .background(verbatimPillColor, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .testTag("SuggestionItemText")
+            } else {
+                Modifier
+                    .align(Center)
+                    .padding(2.dp)
+                    .testTag("SuggestionItemText")
+            }
+            if (animateSuggestions) {
+                CrossDissolveAutoFitText(
+                    text = displayText,
+                    style = renderStyle,
+                    modifier = slotModifier,
+                    resetKey = editorSession
+                )
             } else if (displayText.isNotEmpty()) {
                 AutoFitText(displayText, style = renderStyle, modifier = slotModifier)
             }
@@ -653,7 +700,41 @@ internal data class SuggestionSlots(
     val isSingleSlot: Boolean,
 )
 
-internal fun resolveSuggestionSlots(layout: SuggestionLayout): SuggestionSlots {
+internal fun resolveSuggestionSlots(
+    layout: SuggestionLayout,
+    animateSuggestions: Boolean = true,
+    willAutoCorrect: Boolean = layout.autocorrectMatch != null,
+    prevLeftWord: String? = null,
+    prevRightWord: String? = null,
+): SuggestionSlots {
+    if (!animateSuggestions) {
+        // Exact stock FUTO slot mapping when "Animate suggestions" is turned off.
+        if (layout.isGestureBatch ||
+            (layout.emojiMatches.isEmpty() && layout.presentableSuggestions.size <= 1)
+        ) {
+            return SuggestionSlots(
+                left = null,
+                center = layout.presentableSuggestions.firstOrNull(),
+                right = null,
+                isSingleSlot = true
+            )
+        }
+        if (layout.autocorrectMatch != null) {
+            var idx = 0
+            val left = if (layout.emojiMatches.isEmpty()) layout.sortedMatches.getOrNull(idx++)
+                else layout.emojiMatches[0]
+            val right = if (layout.verbatimWord != null &&
+                layout.verbatimWord.mWord != layout.autocorrectMatch.mWord
+            ) layout.verbatimWord else layout.sortedMatches.getOrNull(idx)
+            return SuggestionSlots(left, layout.autocorrectMatch, right, isSingleSlot = false)
+        }
+        var idx = 1
+        val left = if (layout.emojiMatches.isEmpty()) layout.sortedMatches.getOrNull(idx++)
+            else layout.emojiMatches[0]
+        val right = layout.sortedMatches.getOrNull(idx)
+        return SuggestionSlots(left, layout.sortedMatches.getOrNull(0), right, isSingleSlot = false)
+    }
+
     if (layout.isGestureBatch) {
         return SuggestionSlots(
             left = null,
@@ -663,32 +744,57 @@ internal fun resolveSuggestionSlots(layout: SuggestionLayout): SuggestionSlots {
         )
     }
 
-    // Stable slot roles (SwiftKey / Samsung style):
-    // - Center always holds the primary prediction (autocorrect or top match).
-    // - Left holds the verbatim typed word when distinct from center, else the 2nd match.
-    // - Right holds an emoji suggestion when present, else the next match.
+    // Stable sticky slot roles:
+    // - Center holds the primary prediction (autocorrect or top match).
+    // - Left holds verbatim ONLY when Space would override it (willAutoCorrect) and it differs
+    //   case-insensitively from Center; otherwise Left/Right pin surviving candidates in place.
+    // - Right anchors emoji when present, else holds the sticky/remaining side candidate.
     val center = layout.autocorrectMatch
         ?: layout.sortedMatches.getOrNull(0)
         ?: layout.verbatimWord
         ?: layout.presentableSuggestions.firstOrNull()
     val others = layout.sortedMatches.filter { it != center }
-    val showVerbatimOnLeft = layout.verbatimWord != null &&
+    val showVerbatimOnLeft = willAutoCorrect &&
+        layout.verbatimWord != null &&
         center != null &&
-        layout.verbatimWord.mWord != center.mWord
+        !layout.verbatimWord.mWord.equals(center.mWord, ignoreCase = true)
 
-    var nextOther = 0
-    val left = if (showVerbatimOnLeft) {
-        layout.verbatimWord
-    } else {
-        others.getOrNull(nextOther++)
+    val emoji = layout.emojiMatches.firstOrNull()
+    if (showVerbatimOnLeft) {
+        val right = emoji
+            ?: others.firstOrNull { it.mWord == prevRightWord }
+            ?: others.getOrNull(0)
+        return SuggestionSlots(layout.verbatimWord, center, right, isSingleSlot = false)
     }
-    val right = layout.emojiMatches.firstOrNull() ?: others.getOrNull(nextOther)
-    return SuggestionSlots(
-        left = left,
-        center = center,
-        right = right,
-        isSingleSlot = false
-    )
+
+    if (emoji != null) {
+        val left = others.firstOrNull { it.mWord == prevLeftWord } ?: others.getOrNull(0)
+        return SuggestionSlots(left, center, emoji, isSingleSlot = false)
+    }
+
+    val pool = others.take(2)
+    val first = pool.getOrNull(0)
+    val second = pool.getOrNull(1)
+    if (first == null) {
+        return SuggestionSlots(null, center, null, isSingleSlot = false)
+    }
+    if (second == null) {
+        return if (prevRightWord != null && first.mWord == prevRightWord) {
+            SuggestionSlots(null, center, first, isSingleSlot = false)
+        } else {
+            SuggestionSlots(first, center, null, isSingleSlot = false)
+        }
+    }
+
+    // Pin a surviving side candidate to its existing Left/Right slot to avoid musical chairs.
+    val (left, right) = when {
+        prevLeftWord != null && second.mWord == prevLeftWord && first.mWord != prevLeftWord ->
+            second to first
+        prevRightWord != null && first.mWord == prevRightWord && second.mWord != prevRightWord ->
+            second to first
+        else -> first to second
+    }
+    return SuggestionSlots(left, center, right, isSingleSlot = false)
 }
 
 @Composable
@@ -697,13 +803,32 @@ fun RowScope.SuggestionItems(
     onClick: (i: Int) -> Unit,
     onLongClick: (i: Int) -> Unit,
     precomputedLayout: SuggestionLayout? = null,
+    animateSuggestions: Boolean = false,
+    editorSession: Int = 0,
 ) {
     val layout = precomputedLayout ?: makeSuggestionLayout(
         words = words,
         blacklist = null,
         swipeTailRemovePrimarySuggestion = useDataStoreValue(DisplayTop4Setting)
     )
-    val slots = remember(layout) { resolveSuggestionSlots(layout) }
+    val stickyState = remember(editorSession, animateSuggestions) {
+        object {
+            var prevLeft: String? = null
+            var prevRight: String? = null
+        }
+    }
+    val slots = remember(layout, animateSuggestions, words.mWillAutoCorrect) {
+        resolveSuggestionSlots(
+            layout = layout,
+            animateSuggestions = animateSuggestions,
+            willAutoCorrect = words.mWillAutoCorrect,
+            prevLeftWord = stickyState.prevLeft,
+            prevRightWord = stickyState.prevRight,
+        ).also {
+            stickyState.prevLeft = it.left?.mWord
+            stickyState.prevRight = it.right?.mWord
+        }
+    }
 
     val renderSlot = @Composable { suggestion: SuggestedWordInfo? ->
         val idx = if (suggestion != null) words.indexOf(suggestion) else -1
@@ -715,14 +840,14 @@ fun RowScope.SuggestionItems(
             onClick = { if (idx >= 0) onClick(idx) },
             onLongClick = { if (idx >= 0) onLongClick(idx) },
             isEmoji = suggestion != null && suggestion in layout.emojiMatches,
+            animateSuggestions = animateSuggestions,
+            editorSession = editorSession,
         )
     }
 
     if (slots.isSingleSlot) {
         renderSlot(slots.center)
     } else {
-        // Keep three stable positional slots across all typing states so per-slot
-        // letter-wave cross-dissolve never resets when autocorrect toggles on/off.
         renderSlot(slots.left)
         SuggestionSeparator()
         renderSlot(slots.center)
@@ -1042,6 +1167,11 @@ fun ActionBar(
     } else {
         DisplayTop4Setting.default
     }
+    val animateSuggestions = if (!LocalInspectionMode.current) {
+        useDataStoreValue(AnimateSuggestionsSetting)
+    } else {
+        AnimateSuggestionsSetting.default
+    }
     val suggestionLayout = remember(words, displayTop4) {
         if (words == null || words.isEmpty) {
             null
@@ -1051,6 +1181,14 @@ fun ActionBar(
     }
     val hasVisibleSuggestions = suggestionLayout != null &&
         (suggestionLayout.presentableSuggestions.isNotEmpty() || suggestionLayout.emojiMatches.isNotEmpty())
+    // Hold the last non-empty words during the 200ms empty-suggestions settle so the strip
+    // never flashes blank right before switching to Tools.
+    var lastNonEmptyWords by remember(editorSession) { mutableStateOf<SuggestedWords?>(null) }
+    var lastNonEmptyLayout by remember(editorSession) { mutableStateOf<SuggestionLayout?>(null) }
+    if (hasVisibleSuggestions && words != null && suggestionLayout != null) {
+        lastNonEmptyWords = words
+        lastNonEmptyLayout = suggestionLayout
+    }
     var emptySuggestionsSettled by remember(editorSession) {
         mutableStateOf(!hasVisibleSuggestions)
     }
@@ -1163,13 +1301,17 @@ fun ActionBar(
                                         ActionItems(onActionActivated, onActionAltActivated)
                                     }
                                     ActionBarMode.Suggestions -> {
-                                        if (words != null) {
+                                        val renderedWords = if (hasVisibleSuggestions) words
+                                            else if (animateSuggestions) lastNonEmptyWords else words
+                                        val renderedLayout = if (hasVisibleSuggestions) suggestionLayout
+                                            else if (animateSuggestions) lastNonEmptyLayout else suggestionLayout
+                                        if (renderedWords != null) {
                                             Row(Modifier.fillMaxSize()) {
                                                 SuggestionItems(
-                                                    words,
+                                                    renderedWords,
                                                     onClick = {
                                                         suggestionStripListener.pickSuggestionManually(
-                                                            words.getInfo(it)
+                                                            renderedWords.getInfo(it)
                                                         )
                                                         keyboardManagerForAction?.performHapticAndAudioFeedback(
                                                             Constants.CODE_TAB,
@@ -1178,10 +1320,12 @@ fun ActionBar(
                                                     },
                                                     onLongClick = {
                                                         suggestionStripListener.requestForgetWord(
-                                                            words.getInfo(it)
+                                                            renderedWords.getInfo(it)
                                                         )
                                                     },
-                                                    precomputedLayout = suggestionLayout
+                                                    precomputedLayout = renderedLayout,
+                                                    animateSuggestions = animateSuggestions,
+                                                    editorSession = editorSession
                                                 )
                                             }
                                         } else {
