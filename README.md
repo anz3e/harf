@@ -32,6 +32,14 @@
 - Installs side-by-side with official FUTO Keyboard (`org.futo.inputmethod.latin.harf`).
 - See [`FORK.md`](FORK.md) for file-by-file changes, invariants, upstream sync (`tools/sync-upstream.sh`), and verification checklist. Agent notes: [`AGENTS.md`](AGENTS.md). Dictionary licenses: [`dictionaries/ATTRIBUTION.md`](dictionaries/ATTRIBUTION.md).
 
+### Building Harf
+```
+git clone --recursive https://github.com/anz3e/harf.git
+cd harf
+VERSION_CODE=1000 VERSION_NAME=harf-dev ./gradlew assembleUnstableDebug
+```
+JDK 21 is required, and `VERSION_CODE` / `VERSION_NAME` must be set. See [`FORK.md` section 4](FORK.md#4-building) for the full setup and release signing.
+
 ---
 
 ## Upstream FUTO Keyboard notes
@@ -64,7 +72,9 @@ Please do not submit AI-generated pull requests, as these tend to make the codeb
 
 If you want to contribute layouts, check out the [layouts repo](https://github.com/futo-org/futo-keyboard-layouts).
 
-## Building
+## Building (upstream FUTO Keyboard)
+
+To build Harf, follow [Building Harf](#building-harf) above. The steps below are for FUTO Keyboard itself.
 
 When cloning the repository, you must perform a recursive clone to fetch all dependencies:
 ```

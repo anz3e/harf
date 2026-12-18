@@ -16,3 +16,7 @@ java/src/org/futo/inputmethod/keyboard/internal/KeyboardTextsTable.java
 atl/
 keystore/
 *.jks
+
+# Python
+__pycache__/
+*.pyc

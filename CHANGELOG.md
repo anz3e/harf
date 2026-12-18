@@ -6,7 +6,7 @@ All notable changes to Harf Keyboard are documented here.
 
 ### Changed
 - **Restored stock FUTO suggestion strip behavior on `master`:** Removed the suggestion strip animation rework, `Animate suggestions` toggle, `80ms` mid-word burst debounce, and sticky slot overrides, keeping `master` on crisp stock FUTO instant suggestions (while preserving the `AutoFitText` `NaN`/pivot/RTL/cache fixes, smart toolbar auto-show triggers, Incognito mode, Kaomoji/Symbols, and second-tap cursor placement).
-- **Parked animation experiments on branch `experiment/suggestion-strip-animation`:** Preserved v0.28–v0.32 animation work and recorded full 60fps Samsung analysis + failure notes in `FORK.md` section 9. Future animation work stays on a separate branch until verified on device.
+- **Parked animation experiments on branch `experiment/suggestion-strip-animation`:** Preserved v0.28–v0.32 animation work and recorded full 60fps Samsung analysis + failure notes in `FORK.md` section 7. Future animation work stays on a separate branch until verified on device.
 
 ## [0.32] - 2026-12-19
 

@@ -1,14 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Bug or request for stock FUTO Keyboard?
+    url: https://github.com/futo-org/android-keyboard/issues
+    about: Harf is an unofficial fork. Report issues that also happen in stock FUTO Keyboard to FUTO.
   - name: Want to request a new keyboard layout?
     url: https://github.com/futo-org/futo-keyboard-layouts/issues
-    about: Open it on a dedicated keyboard layouts repository.
-  - name: Need a FUTO Keyboard license?
-    url: https://pay2.futo.org/
-    about: Purchase a FUTO Keyboard license with FutoPay
-  - name: Zulip Chat
-    url: https://chat.futo.org/#narrow/stream/53-Keyboard
-    about: FUTO Keyboard community chat
-  - name: Discord Chat (if you don't like Zulip)
-    url: https://keyboard.futo.tech/discord
-    about: FUTO Keyboard community chat
+    about: Layouts that aren't Harf's own come from FUTO's keyboard layouts repository.

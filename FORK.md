@@ -183,7 +183,7 @@ Run this on the emulator or the phone after any rebuild or upstream merge.
 - [ ] Enter long-press shows the emoji action.
 - [ ] No `INTERNET` permission in the built APK.
 
-## 9. Parked work and notes for the next agent
+## 7. Parked work and notes for the next agent
 
 ### Suggestion strip animation (parked on `experiment/suggestion-strip-animation`)
 
