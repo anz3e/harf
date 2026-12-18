@@ -13,75 +13,108 @@ class ActionBarStateTest {
         SuggestedWordInfo(word, "", 100, kind, null, 0, 0)
 
     @Test
-    fun typedPrefixLengthMatchesCenterPrefixesCaseInsensitively() {
-        assertEquals(3, computeTypedPrefixLength("deep", "dee", isCenterSlot = true, isVerbatim = false, isEmoji = false))
-        assertEquals(4, computeTypedPrefixLength("deep", "deep", isCenterSlot = true, isVerbatim = false, isEmoji = false))
-        assertEquals(3, computeTypedPrefixLength("Deep", "dee", isCenterSlot = true, isVerbatim = false, isEmoji = false))
-        assertEquals(0, computeTypedPrefixLength("the", "teh", isCenterSlot = true, isVerbatim = false, isEmoji = false))
-        assertEquals(0, computeTypedPrefixLength("seek", "", isCenterSlot = true, isVerbatim = false, isEmoji = false))
-        assertEquals(0, computeTypedPrefixLength("deep", "dee", isCenterSlot = false, isVerbatim = false, isEmoji = false))
-        assertEquals(0, computeTypedPrefixLength("dee", "dee", isCenterSlot = true, isVerbatim = true, isEmoji = false))
-        assertEquals(0, computeTypedPrefixLength("😀", "dee", isCenterSlot = true, isVerbatim = false, isEmoji = true))
+    fun commonPrefixLengthHandlesSharedPrefixesAndEmojiSurrogates() {
+        assertEquals(3, commonPrefixLength("now", "now can"))
+        assertEquals(1, commonPrefixLength("sounds", "smooth"))
+        assertEquals(2, commonPrefixLength("small", "smoothly"))
+        assertEquals(0, commonPrefixLength("hello", "Hello"))
+        assertEquals(0, commonPrefixLength("", "nowhere"))
+        // Two different astral emojis share high surrogate \uD83D; must not split it.
+        assertEquals(0, commonPrefixLength("😀", "😂"))
+        assertEquals(2, commonPrefixLength("😊", "😊"))
     }
 
     @Test
-    fun resolveSuggestionSlotsKeepsThreeStableSlotsAcrossTypingModes() {
-        val typed = wordInfo("dee", SuggestedWordInfo.KIND_TYPED)
-        val deep = wordInfo("deep")
-        val deer = wordInfo("deer")
-        val deed = wordInfo("deed")
+    fun staggeredCharAlphaKeepsSharedPrefixSolidAndWavesTails() {
+        // Shared prefix [0..2) ("sm") stays solid on incoming and hidden on outgoing.
+        assertEquals(1f, staggeredCharAlpha(0, startIndex = 2, totalCount = 6, progress = 0.5f, incoming = true), 1e-4f)
+        assertEquals(0f, staggeredCharAlpha(0, startIndex = 2, totalCount = 6, progress = 0.5f, incoming = false), 1e-4f)
 
-        val autocorrectLayout = SuggestionLayout(
-            autocorrectMatch = deep,
-            sortedMatches = listOf(deer, deed),
+        // At progress = 0, outgoing tail is fully opaque and incoming tail is fully hidden (zero blink).
+        assertEquals(1f, staggeredCharAlpha(2, startIndex = 2, totalCount = 6, progress = 0f, incoming = false), 1e-4f)
+        assertEquals(0f, staggeredCharAlpha(2, startIndex = 2, totalCount = 6, progress = 0f, incoming = true), 1e-4f)
+
+        // At progress = 1, outgoing tail is hidden and incoming tail is fully opaque.
+        assertEquals(0f, staggeredCharAlpha(5, startIndex = 2, totalCount = 6, progress = 1f, incoming = false), 1e-4f)
+        assertEquals(1f, staggeredCharAlpha(5, startIndex = 2, totalCount = 6, progress = 1f, incoming = true), 1e-4f)
+
+        // Mid-wave: incoming fades left-to-right (earlier index brighter than later index).
+        val inFirst = staggeredCharAlpha(2, startIndex = 2, totalCount = 6, progress = 0.4f, incoming = true)
+        val inLast = staggeredCharAlpha(5, startIndex = 2, totalCount = 6, progress = 0.4f, incoming = true)
+        assertTrue("Incoming wave should reveal left-to-right", inFirst > inLast)
+
+        // Mid-wave: outgoing fades right-to-left (later index fades out before earlier index).
+        val outFirst = staggeredCharAlpha(2, startIndex = 2, totalCount = 6, progress = 0.4f, incoming = false)
+        val outLast = staggeredCharAlpha(5, startIndex = 2, totalCount = 6, progress = 0.4f, incoming = false)
+        assertTrue("Outgoing wave should dissolve right-to-left", outFirst > outLast)
+    }
+
+    @Test
+    fun resolveSuggestionSlotsKeepsStableRolesWithoutMusicalChairs() {
+        val typed = wordInfo("ther", SuggestedWordInfo.KIND_TYPED)
+        val there = wordInfo("there")
+        val their = wordInfo("their")
+        val theres = wordInfo("there's")
+        val smile = wordInfo("😊", SuggestedWordInfo.KIND_EMOJI_SUGGESTION)
+
+        // Mid-word with autocorrect: Left = verbatim, Center = primary, Right = runner-up.
+        val autoLayout = SuggestionLayout(
+            autocorrectMatch = there,
+            sortedMatches = listOf(their, theres),
             emojiMatches = emptyList(),
             verbatimWord = typed,
             areSuggestionsClueless = false,
             isGestureBatch = false,
             swipePrimaryElement = null,
-            presentableSuggestions = listOf(typed, deep, deer, deed)
+            presentableSuggestions = listOf(typed, there, their, theres)
         )
-        val autoSlots = resolveSuggestionSlots(autocorrectLayout)
+        val autoSlots = resolveSuggestionSlots(autoLayout)
         assertFalse(autoSlots.isSingleSlot)
-        assertEquals("deer", autoSlots.left?.mWord)
-        assertEquals("deep", autoSlots.center?.mWord)
-        assertEquals("dee", autoSlots.right?.mWord)
+        assertEquals("ther", autoSlots.left?.mWord)
+        assertEquals("there", autoSlots.center?.mWord)
+        assertEquals("their", autoSlots.right?.mWord)
 
-        val nonAutoLayout = SuggestionLayout(
+        // Exact typed match (autocorrect off): no duplicate verbatim; Center stays "there", Right stays "their".
+        val exactTyped = wordInfo("there", SuggestedWordInfo.KIND_TYPED)
+        val exactLayout = SuggestionLayout(
             autocorrectMatch = null,
-            sortedMatches = listOf(deep, deer, deed),
+            sortedMatches = listOf(there, theres, their),
             emojiMatches = emptyList(),
-            verbatimWord = typed,
+            verbatimWord = exactTyped,
             areSuggestionsClueless = false,
             isGestureBatch = false,
             swipePrimaryElement = null,
-            presentableSuggestions = listOf(typed, deep, deer, deed)
+            presentableSuggestions = listOf(exactTyped, there, theres, their)
         )
-        val normalSlots = resolveSuggestionSlots(nonAutoLayout)
-        assertFalse(normalSlots.isSingleSlot)
-        assertEquals("deer", normalSlots.left?.mWord)
-        assertEquals("deep", normalSlots.center?.mWord)
-        assertEquals("deed", normalSlots.right?.mWord)
+        val exactSlots = resolveSuggestionSlots(exactLayout)
+        assertFalse(exactSlots.isSingleSlot)
+        assertEquals("there's", exactSlots.left?.mWord)
+        assertEquals("there", exactSlots.center?.mWord)
+        assertEquals("their", exactSlots.right?.mWord)
 
-        val singleWordLayout = SuggestionLayout(
-            autocorrectMatch = null,
-            sortedMatches = emptyList(),
-            emojiMatches = emptyList(),
-            verbatimWord = typed,
-            areSuggestionsClueless = false,
-            isGestureBatch = false,
-            swipePrimaryElement = null,
-            presentableSuggestions = listOf(typed)
+        // Emoji always anchors in the Right slot (like Samsung).
+        val emojiSlots = resolveSuggestionSlots(exactLayout.copy(emojiMatches = listOf(smile)))
+        assertEquals("there's", emojiSlots.left?.mWord)
+        assertEquals("there", emojiSlots.center?.mWord)
+        assertEquals("😊", emojiSlots.right?.mWord)
+
+        // Gesture batch uses single centered slot.
+        val gestureSlots = resolveSuggestionSlots(
+            SuggestionLayout(
+                autocorrectMatch = null,
+                sortedMatches = emptyList(),
+                emojiMatches = emptyList(),
+                verbatimWord = typed,
+                areSuggestionsClueless = false,
+                isGestureBatch = true,
+                swipePrimaryElement = null,
+                presentableSuggestions = listOf(typed)
+            )
         )
-        val singleSlots = resolveSuggestionSlots(singleWordLayout)
-        assertFalse(singleSlots.isSingleSlot)
-        assertNull(singleSlots.left)
-        assertEquals("dee", singleSlots.center?.mWord)
-        assertNull(singleSlots.right)
-
-        val gestureSlots = resolveSuggestionSlots(singleWordLayout.copy(isGestureBatch = true))
         assertTrue(gestureSlots.isSingleSlot)
-        assertEquals("dee", gestureSlots.center?.mWord)
+        assertNull(gestureSlots.left)
+        assertEquals("ther", gestureSlots.center?.mWord)
+        assertNull(gestureSlots.right)
     }
 
     @Test
@@ -92,19 +125,5 @@ class ActionBarStateTest {
         assertFalse(shouldShowToolsMode(editorHasText = true, hasTextSelection = false, isActionsExpanded = false, hasVisibleSuggestions = false, emptySuggestionsSettled = false))
         assertTrue(shouldShowToolsMode(editorHasText = true, hasTextSelection = false, isActionsExpanded = false, hasVisibleSuggestions = false, emptySuggestionsSettled = true))
         assertFalse(shouldShowToolsMode(editorHasText = true, hasTextSelection = false, isActionsExpanded = false, hasVisibleSuggestions = true, emptySuggestionsSettled = false))
-    }
-
-    @Test
-    fun inkFillSpanHandlesPrefixDropMidAnimationWithoutCrashing() {
-        // Regression for 0.28 crash: Space/new-word drops typedPrefixLength to 0 while
-        // previous inkStart (2..3) is still animating (inkProgress < 1f).
-        assertNull(computeInkFillSpan(wordLength = 3, typedPrefixLength = 0, inkStart = 2, inkEnd = 3, inkProgress = 0.4f))
-        assertNull(computeInkFillSpan(wordLength = 3, typedPrefixLength = 1, inkStart = 2, inkEnd = 3, inkProgress = 0.4f))
-        assertNull(computeInkFillSpan(wordLength = 0, typedPrefixLength = 2, inkStart = 0, inkEnd = 2, inkProgress = 0.2f))
-        assertNull(computeInkFillSpan(wordLength = 4, typedPrefixLength = 4, inkStart = 3, inkEnd = 4, inkProgress = 1.0f))
-
-        // Valid advancing ink-fill span.
-        assertEquals(3 to 4, computeInkFillSpan(wordLength = 4, typedPrefixLength = 4, inkStart = 3, inkEnd = 4, inkProgress = 0.5f))
-        assertEquals(2 to 3, computeInkFillSpan(wordLength = 5, typedPrefixLength = 3, inkStart = 2, inkEnd = 4, inkProgress = 0.25f))
     }
 }

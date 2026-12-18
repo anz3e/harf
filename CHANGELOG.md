@@ -2,6 +2,15 @@
 
 All notable changes to Harf Keyboard are documented here.
 
+## [0.31] - 2026-12-18
+
+### Changed
+- **Samsung-style letter-wave cross-dissolve for suggestions:** Replaced the vertical micro-roll and prefix-tail dimming in `ActionBar.kt` with a stationary `180ms` per-slot cross-dissolve. Shared starting letters stay 100% solid while outgoing changed letters fade out right-to-left directly underneath incoming changed letters fading in left-to-right (zero vertical bounce, zero blink-out frames, surrogate-pair safe for emojis and RTL Urdu).
+- **Stable suggestion slot roles:** `resolveSuggestionSlots` now keeps Center on the primary/autocorrect prediction, Left on the verbatim typed word when distinct from Center (else 2nd match), and Right on emoji (when present) or the next match — stopping words from hopping Left ↔ Center ↔ Right when autocorrect toggles on/off.
+
+### Tests
+- Updated `ActionBarStateTest` for `commonPrefixLength` (including emoji surrogate pairs), `staggeredCharAlpha` wave ordering, and stable slot role assignment.
+
 ## [0.30] - 2026-12-18
 
 ### Changed

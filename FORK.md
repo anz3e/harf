@@ -82,7 +82,7 @@ Flick mapping on the period key: **tap** commits `.` / `۔`, **drag left** commi
 | `java/res/values-sw600dp/config-per-form-factor.xml`, `values-sw768dp/config-per-form-factor.xml` | `config_default_sound_enabled` set to `false` to match smaller form factors, so folding/unfolding across `sw600dp` never flips sound on or off |
 | `java/src/org/futo/inputmethod/latin/uix/UixManager.kt` | `editorHasText` and `hasTextSelection` derived from editor contents (`LatinIME` selection callbacks, `GeneralIME`/`RichInputConnection`, and `onInputViewStarted()`/`onInputConnectionOverridden()`); `onEnterPressed()` opens tools after newline (auto-collapsing on the next typed key); removed persisted `ActionBarExpanded` and double-height sizing (also simplified in `KeyboardSizingCalculator.kt` and `DevSettings.kt`) |
 | `java/src/org/futo/inputmethod/latin/LatinIMELegacy.java` | removed the old `onEditorTextTyped()` per-key hook; passes `editorInfo` to `onInputViewStarted()` |
-| `java/src/org/futo/inputmethod/latin/uix/ActionBar.kt` | one merged 40dp strip with two animated modes (`Tools` and `Suggestions`, 180 ms slide/fade, snapping on new `editorSession`): shows tools when editor is empty, text is selected, Enter was just pressed, suggestions are empty (200 ms anti-flicker settle), or toggled; left `>` toggle stays pinned and dims when no suggestions/QuickClip can be toggled; right pinned actions stay fixed; `MoreActionsAction` (`...`) moved to the tail of the scrollable `ActionItems` row as a flat icon with `canScrollBackward`/`canScrollForward` edge fades; `SuggestionItems` keeps 3 stable positional slots with per-slot 90 ms `3dp` no-blackout micro-roll (`0.55 → 1` alpha) on word change and 120 ms center-slot prefix ink-fill (`CubicBezierEasing(0.2, 0, 0, 1)`). No popup/double-height row. |
+| `java/src/org/futo/inputmethod/latin/uix/ActionBar.kt` | one merged 40dp strip with two animated modes (`Tools` and `Suggestions`, 180 ms slide/fade, snapping on new `editorSession`): shows tools when editor is empty, text is selected, Enter was just pressed, suggestions are empty (200 ms anti-flicker settle), or toggled; left `>` toggle stays pinned and dims when no suggestions/QuickClip can be toggled; right pinned actions stay fixed; `MoreActionsAction` (`...`) moved to the tail of the scrollable `ActionItems` row as a flat icon with `canScrollBackward`/`canScrollForward` edge fades; `SuggestionItems` keeps 3 stable positional slots with stable roles (Left verbatim/alt, Center primary, Right emoji/alt) and a stationary Samsung-style `180ms` letter-wave cross-dissolve (shared prefix stays solid, outgoing tail fades right-to-left under incoming tail fading left-to-right). No popup/double-height row. |
 | `java/src/org/futo/inputmethod/latin/uix/QuickClip.kt` | shows up to 4 copies from the last 3 minutes in chronological order (oldest → newest, left → right) using `ClipboardHistoryManager` + `primaryClip`; tapping a pill removes only that clip so sequential copies paste back-to-back, and appends a trailing space unless the text already ends with whitespace (also applied in `ClipboardHistoryAction.kt`) |
 | `java/src/org/futo/inputmethod/latin/utils/UrduTransliteration.kt` | Urdu script to Roman Urdu for voice output when `ur_Latn` is active: strips diacritics and normalizes Arabic look-alikes (`ي→ی`, `ك→ک`, `ة→ہ`) before frequent-word overrides and aspirated digraphs, and maps Urdu punctuation/digits (`، ؛ ؟ ۔ ۰-۹`) to ASCII |
 | `java/src/org/futo/inputmethod/latin/uix/actions/VoiceInputAction.kt` | routes final and partial voice results through `UrduTransliteration.toRoman` for `ur_Latn` before `ModelOutputSanitizer.sanitize()` (so auto-cap/spacing apply) and announces the sanitized text |
@@ -185,14 +185,14 @@ Run this on the emulator or the phone after any rebuild or upstream merge.
 
 ## 9. Parked work and notes for the next agent
 
-### Suggestion strip animation (implemented in v0.28: Prefix Ink-Fill + Per-Slot Micro-Roll)
+### Suggestion strip animation (updated in v0.31: Samsung-style letter-wave cross-dissolve)
 
 Implemented in `ActionBar.kt`: `SuggestionItems` normalizes typing states onto three stable
-positional slots (`resolveSuggestionSlots`) so flipping autocorrect on/off never recreates slots.
-Unchanged words stay stationary; when a slot changes to a different word, only that slot rolls up
-`3dp` with no-blackout fade (`0.55 → 1.0` alpha, `90ms`, `CubicBezierEasing(0.2, 0, 0, 1)`). On the
-center slot, any untyped predicted tail is rendered muted (`0.48` alpha) and newly confirmed letters
-ink-fill to full color (`120ms`, same easing) without moving the word.
+positional slots with consistent roles (`resolveSuggestionSlots`: Left verbatim/alt, Center primary,
+Right emoji/alt). Words never bounce vertically or blank out: each changed slot runs a `180ms`
+stationary letter-wave cross-dissolve where shared prefix letters (`commonPrefixLength`) stay 100%
+solid while outgoing changed letters fade out right-to-left directly underneath incoming changed
+letters fading in left-to-right (`staggeredCharAlpha`).
 
 ### Keyboard launches one navbar height too high, then drops into place on first tap (unfixed)
 

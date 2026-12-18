@@ -70,7 +70,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -92,7 +91,6 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -207,25 +205,8 @@ private enum class ActionBarMode {
 }
 
 private val SuggestionMotionEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-private const val SUGGESTION_MICRO_ROLL_MS = 90
-private const val SUGGESTION_MICRO_ROLL_MIN_ALPHA = 0.55f
-private const val SUGGESTION_INK_FILL_MS = 120
-private val SuggestionMicroRollOffset = 3.dp
+private const val SUGGESTION_DISSOLVE_MS = 180
 private const val EMPTY_SUGGESTIONS_SETTLE_MS = 200L
-
-internal fun computeInkFillSpan(
-    wordLength: Int,
-    typedPrefixLength: Int,
-    inkStart: Int,
-    inkEnd: Int,
-    inkProgress: Float,
-): Pair<Int, Int>? {
-    if (wordLength <= 0 || typedPrefixLength <= 0 || inkProgress >= 1f) return null
-    val maxPrefix = typedPrefixLength.coerceIn(0, wordLength)
-    val from = inkStart.coerceIn(0, maxPrefix)
-    val to = inkEnd.coerceIn(from, maxPrefix)
-    return if (to > from) from to to else null
-}
 
 internal fun shouldShowToolsMode(
     editorHasText: Boolean,
@@ -236,20 +217,63 @@ internal fun shouldShowToolsMode(
 ): Boolean = !editorHasText || hasTextSelection || isActionsExpanded ||
     (!hasVisibleSuggestions && emptySuggestionsSettled)
 
-internal fun computeTypedPrefixLength(
-    word: String,
-    typedWord: String?,
-    isCenterSlot: Boolean,
-    isVerbatim: Boolean,
-    isEmoji: Boolean,
-): Int {
-    if (!isCenterSlot || isVerbatim || isEmoji || typedWord.isNullOrEmpty() || word.isEmpty()) {
-        return 0
+internal fun commonPrefixLength(a: String, b: String): Int {
+    val limit = minOf(a.length, b.length)
+    var i = 0
+    while (i < limit && a[i] == b[i]) {
+        i++
     }
-    return if (word.startsWith(typedWord, ignoreCase = true)) {
-        typedWord.length.coerceAtMost(word.length)
-    } else {
-        0
+    // Avoid splitting a UTF-16 surrogate pair across prefix/tail.
+    if (i > 0 && i < limit && Character.isHighSurrogate(a[i - 1])) {
+        i--
+    }
+    return i
+}
+
+internal fun staggeredCharAlpha(
+    charIndex: Int,
+    startIndex: Int,
+    totalCount: Int,
+    progress: Float,
+    incoming: Boolean,
+): Float {
+    if (charIndex < startIndex) return if (incoming) 1f else 0f
+    val tailCount = totalCount - startIndex
+    if (tailCount <= 0) return if (incoming) 1f else 0f
+    val order = if (incoming) charIndex - startIndex else (totalCount - 1) - charIndex
+    val staggerSpan = 0.45f
+    val charWindow = 1f - staggerSpan
+    val charStart = if (tailCount <= 1) 0f else (order.toFloat() / (tailCount - 1)) * staggerSpan
+    val localT = ((progress - charStart) / charWindow).coerceIn(0f, 1f)
+    return if (incoming) localT else (1f - localT)
+}
+
+private fun buildWaveAnnotatedString(
+    text: String,
+    commonPrefixChars: Int,
+    baseColor: Color,
+    progress: Float,
+    incoming: Boolean,
+): AnnotatedString {
+    val totalCodePoints = text.codePointCount(0, text.length)
+    val prefixCodePoints = text.codePointCount(0, commonPrefixChars.coerceIn(0, text.length))
+    return buildAnnotatedString {
+        append(text)
+        var offset = 0
+        var cpIndex = 0
+        while (offset < text.length) {
+            val count = Character.charCount(text.codePointAt(offset))
+            val alpha = staggeredCharAlpha(cpIndex, prefixCodePoints, totalCodePoints, progress, incoming)
+            if (alpha < 0.999f) {
+                addStyle(
+                    SpanStyle(color = baseColor.copy(alpha = baseColor.alpha * alpha)),
+                    offset,
+                    offset + count
+                )
+            }
+            offset += count
+            cpIndex++
+        }
     }
 }
 
@@ -381,8 +405,6 @@ fun RowScope.SuggestionItem(
     onLongClick: () -> Unit,
     forcePrimary: Boolean,
     isEmoji: Boolean,
-    isCenterSlot: Boolean = false,
-    typedWord: String? = null,
 ) {
     val wordInfo = if (idx >= 0) words.getInfoOrNull(idx) else null
     val isVerbatim = wordInfo?.kind == KIND_TYPED
@@ -429,7 +451,7 @@ fun RowScope.SuggestionItem(
         }
     }
 
-    val textStyle = when(isAutocorrect) {
+    val baseTextStyle = when(isAutocorrect) {
         true -> suggestionStylePrimary
         false -> suggestionStyleAlternative
     }.copy(color = color).withCustomFont(potentiallyCompatEmojiFont)
@@ -439,68 +461,39 @@ fun RowScope.SuggestionItem(
         isVerbatim -> '"' + word + '"'
         else -> word
     }
-    val typedPrefixLength = if (word == null) 0 else computeTypedPrefixLength(
-        word = word,
-        typedWord = typedWord,
-        isCenterSlot = isCenterSlot,
-        isVerbatim = isVerbatim,
-        isEmoji = isEmoji
-    )
+    val renderStyle = if (isVerbatim) baseTextStyle.copy(fontStyle = FontStyle.Italic) else baseTextStyle
 
-    // Per-slot micro-roll (150ms, 6dp up + fade) ONLY when a slot's word changes,
-    // plus 120ms prefix ink-fill when newly typed letters confirm part of the same word.
-    val rollProgress = remember { Animatable(1f) }
-    var settledWord by remember { mutableStateOf(displayText) }
-    val inkProgress = remember { Animatable(1f) }
-    var settledPrefixLen by remember { mutableIntStateOf(typedPrefixLength) }
-    var inkStart by remember { mutableIntStateOf(typedPrefixLength) }
-    var inkEnd by remember { mutableIntStateOf(typedPrefixLength) }
+    // Samsung-style letter-wave cross-dissolve (180ms): zero vertical/horizontal bounce.
+    // Shared prefix letters stay 100% solid while outgoing tail dissolves right-to-left
+    // underneath incoming tail dissolving left-to-right.
+    val morphProgress = remember { Animatable(1f) }
+    var incomingWord by remember { mutableStateOf(displayText) }
+    var outgoingWord by remember { mutableStateOf("") }
+    var outgoingStyle by remember { mutableStateOf(renderStyle) }
+    var incomingStyle by remember { mutableStateOf(renderStyle) }
 
-    LaunchedEffect(displayText, typedPrefixLength) {
-        if (displayText != settledWord) {
-            settledWord = displayText
-            settledPrefixLen = typedPrefixLength
-            inkStart = typedPrefixLength
-            inkEnd = typedPrefixLength
-            inkProgress.snapTo(1f)
-            if (displayText.isNotEmpty()) {
-                rollProgress.snapTo(0f)
-                rollProgress.animateTo(
-                    1f,
-                    tween(SUGGESTION_MICRO_ROLL_MS, easing = SuggestionMotionEasing)
-                )
-            } else {
-                rollProgress.snapTo(1f)
-            }
-        } else if (typedPrefixLength != settledPrefixLen) {
-            val prev = settledPrefixLen
-            settledPrefixLen = typedPrefixLength
-            if (typedPrefixLength > prev && displayText.isNotEmpty()) {
-                inkStart = prev
-                inkEnd = typedPrefixLength
-                inkProgress.snapTo(0f)
-                inkProgress.animateTo(
-                    1f,
-                    tween(SUGGESTION_INK_FILL_MS, easing = SuggestionMotionEasing)
-                )
-            } else {
-                inkStart = typedPrefixLength
-                inkEnd = typedPrefixLength
-                inkProgress.snapTo(1f)
-            }
+    LaunchedEffect(displayText) {
+        if (displayText != incomingWord) {
+            outgoingWord = incomingWord
+            outgoingStyle = incomingStyle
+            incomingWord = displayText
+            incomingStyle = renderStyle
+            morphProgress.snapTo(0f)
+            morphProgress.animateTo(
+                1f,
+                tween(SUGGESTION_DISSOLVE_MS, easing = SuggestionMotionEasing)
+            )
+            outgoingWord = ""
+        } else {
+            incomingStyle = renderStyle
         }
     }
 
-    val wordJustChanged = displayText != settledWord && displayText.isNotEmpty()
-    val effectiveRoll = if (wordJustChanged) 0f else rollProgress.value
-    val prefixJustAdvanced = displayText == settledWord && typedPrefixLength > settledPrefixLen
-    val effectiveInk = when {
-        wordJustChanged -> 1f
-        prefixJustAdvanced -> 0f
-        else -> inkProgress.value
-    }
-    val effectiveInkStart = if (prefixJustAdvanced) settledPrefixLen else inkStart
-    val effectiveInkEnd = if (prefixJustAdvanced) typedPrefixLength else inkEnd
+    val isNewTransition = displayText != incomingWord
+    val activeOldWord = if (isNewTransition) incomingWord else outgoingWord
+    val activeOldStyle = if (isNewTransition) incomingStyle else outgoingStyle
+    val activeProgress = if (isNewTransition) 0f else morphProgress.value
+    val isDissolving = activeProgress < 1f && (activeOldWord.isNotEmpty() || displayText.isNotEmpty())
 
     Box(
         modifier = textButtonModifier
@@ -515,58 +508,34 @@ fun RowScope.SuggestionItem(
             .testTag("SuggestionItem"),
     ) {
         CompositionLocalProvider(LocalContentColor provides color) {
-            if (word != null) {
-                val modifier = Modifier
-                    .align(Center)
-                    .padding(2.dp)
-                    .graphicsLayer {
-                        translationY = (1f - effectiveRoll) * SuggestionMicroRollOffset.toPx()
-                        alpha = SUGGESTION_MICRO_ROLL_MIN_ALPHA +
-                            (1f - SUGGESTION_MICRO_ROLL_MIN_ALPHA) * effectiveRoll
-                    }
-                    .testTag("SuggestionItemText")
-                val fillSpan = if (isCenterSlot && !isVerbatim && !isEmoji) {
-                    computeInkFillSpan(
-                        wordLength = displayText.length,
-                        typedPrefixLength = typedPrefixLength,
-                        inkStart = effectiveInkStart,
-                        inkEnd = effectiveInkEnd,
-                        inkProgress = effectiveInk
+            val slotModifier = Modifier
+                .align(Center)
+                .padding(2.dp)
+                .testTag("SuggestionItemText")
+            if (isDissolving) {
+                val commonChars = commonPrefixLength(activeOldWord, displayText)
+                if (activeOldWord.length > commonChars) {
+                    val outAnnotated = buildWaveAnnotatedString(
+                        text = activeOldWord,
+                        commonPrefixChars = commonChars,
+                        baseColor = activeOldStyle.color,
+                        progress = activeProgress,
+                        incoming = false
                     )
-                } else {
-                    null
+                    AutoFitText(outAnnotated, style = activeOldStyle, modifier = slotModifier)
                 }
-                if (isVerbatim) {
-                    AutoFitText(
-                        displayText,
-                        style = textStyle.copy(fontStyle = FontStyle.Italic),
-                        modifier = modifier
+                if (displayText.isNotEmpty()) {
+                    val inAnnotated = buildWaveAnnotatedString(
+                        text = displayText,
+                        commonPrefixChars = commonChars,
+                        baseColor = renderStyle.color,
+                        progress = activeProgress,
+                        incoming = true
                     )
-                } else if (isCenterSlot && !isEmoji &&
-                    (typedPrefixLength in 1 until displayText.length || fillSpan != null)
-                ) {
-                    val tailColor = color.copy(alpha = color.alpha * 0.48f)
-                    val annotated = buildAnnotatedString {
-                        append(displayText)
-                        if (fillSpan != null) {
-                            addStyle(
-                                SpanStyle(color = lerp(tailColor, color, effectiveInk)),
-                                fillSpan.first,
-                                fillSpan.second
-                            )
-                        }
-                        if (typedPrefixLength in 1 until displayText.length) {
-                            addStyle(
-                                SpanStyle(color = tailColor),
-                                typedPrefixLength,
-                                displayText.length
-                            )
-                        }
-                    }
-                    AutoFitText(annotated, style = textStyle, modifier = modifier)
-                } else {
-                    AutoFitText(displayText, style = textStyle, modifier = modifier)
+                    AutoFitText(inAnnotated, style = renderStyle, modifier = slotModifier)
                 }
+            } else if (displayText.isNotEmpty()) {
+                AutoFitText(displayText, style = renderStyle, modifier = slotModifier)
             }
         }
     }
@@ -694,36 +663,26 @@ internal fun resolveSuggestionSlots(layout: SuggestionLayout): SuggestionSlots {
         )
     }
 
-    if (layout.autocorrectMatch != null) {
-        var supplementalIndex = 0
-        val left = if (layout.emojiMatches.isEmpty()) {
-            layout.sortedMatches.getOrNull(supplementalIndex++)
-        } else {
-            layout.emojiMatches[0]
-        }
-        val right = if (layout.verbatimWord != null &&
-            layout.verbatimWord.mWord != layout.autocorrectMatch.mWord
-        ) {
-            layout.verbatimWord
-        } else {
-            layout.sortedMatches.getOrNull(supplementalIndex)
-        }
-        return SuggestionSlots(
-            left = left,
-            center = layout.autocorrectMatch,
-            right = right,
-            isSingleSlot = false
-        )
-    }
+    // Stable slot roles (SwiftKey / Samsung style):
+    // - Center always holds the primary prediction (autocorrect or top match).
+    // - Left holds the verbatim typed word when distinct from center, else the 2nd match.
+    // - Right holds an emoji suggestion when present, else the next match.
+    val center = layout.autocorrectMatch
+        ?: layout.sortedMatches.getOrNull(0)
+        ?: layout.verbatimWord
+        ?: layout.presentableSuggestions.firstOrNull()
+    val others = layout.sortedMatches.filter { it != center }
+    val showVerbatimOnLeft = layout.verbatimWord != null &&
+        center != null &&
+        layout.verbatimWord.mWord != center.mWord
 
-    var supplementalIndex = 1
-    val left = if (layout.emojiMatches.isEmpty()) {
-        layout.sortedMatches.getOrNull(supplementalIndex++)
+    var nextOther = 0
+    val left = if (showVerbatimOnLeft) {
+        layout.verbatimWord
     } else {
-        layout.emojiMatches[0]
+        others.getOrNull(nextOther++)
     }
-    val center = layout.sortedMatches.getOrNull(0) ?: layout.presentableSuggestions.firstOrNull()
-    val right = layout.sortedMatches.getOrNull(supplementalIndex)
+    val right = layout.emojiMatches.firstOrNull() ?: others.getOrNull(nextOther)
     return SuggestionSlots(
         left = left,
         center = center,
@@ -745,9 +704,8 @@ fun RowScope.SuggestionItems(
         swipeTailRemovePrimarySuggestion = useDataStoreValue(DisplayTop4Setting)
     )
     val slots = remember(layout) { resolveSuggestionSlots(layout) }
-    val typedWord = words.getTypedWordInfoOrNull()?.mWord
 
-    val renderSlot = @Composable { suggestion: SuggestedWordInfo?, isCenterSlot: Boolean ->
+    val renderSlot = @Composable { suggestion: SuggestedWordInfo? ->
         val idx = if (suggestion != null) words.indexOf(suggestion) else -1
         SuggestionItem(
             words = words,
@@ -757,21 +715,19 @@ fun RowScope.SuggestionItems(
             onClick = { if (idx >= 0) onClick(idx) },
             onLongClick = { if (idx >= 0) onLongClick(idx) },
             isEmoji = suggestion != null && suggestion in layout.emojiMatches,
-            isCenterSlot = isCenterSlot,
-            typedWord = typedWord,
         )
     }
 
     if (slots.isSingleSlot) {
-        renderSlot(slots.center, true)
+        renderSlot(slots.center)
     } else {
         // Keep three stable positional slots across all typing states so per-slot
-        // micro-roll and prefix ink-fill never reset when autocorrect toggles on/off.
-        renderSlot(slots.left, false)
+        // letter-wave cross-dissolve never resets when autocorrect toggles on/off.
+        renderSlot(slots.left)
         SuggestionSeparator()
-        renderSlot(slots.center, true)
+        renderSlot(slots.center)
         SuggestionSeparator()
-        renderSlot(slots.right, false)
+        renderSlot(slots.right)
     }
 }
 
