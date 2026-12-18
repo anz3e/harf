@@ -646,23 +646,16 @@ fun ActionItems(onSelect: (Action) -> Unit, onLongSelect: (Action) -> Unit) {
 
     val gradientColor = LocalKeyboardScheme.current.keyboardSurfaceDim
 
-    val drawLeftGradient = remember { derivedStateOf { lazyListState.firstVisibleItemIndex > 0 } }
-    val drawRightGradient = remember(actionItems) { derivedStateOf {
-        lazyListState.layoutInfo.visibleItemsInfo.isNotEmpty()
-                && actionItems.isNotEmpty()
-                && (lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.key != actionItems.lastOrNull()?.name)
-    } }
+    val drawLeftGradient = remember { derivedStateOf { lazyListState.canScrollBackward } }
+    val drawRightGradient = remember { derivedStateOf { lazyListState.canScrollForward } }
 
     Box(Modifier.safeKeyboardPadding()) {
         LazyRow(state = lazyListState) {
-            item {
-                ActionItemSmall(action = MoreActionsAction, onSelect = {
-                    onSelect(MoreActionsAction)
-                }, onLongSelect = { })
-
-            }
             items(actionItems.size, key = { actionItems[it].name }) {
                 ActionItem(it, actionItems[it], onSelect, onLongSelect)
+            }
+            item(key = MoreActionsAction.name) {
+                ActionItem(actionItems.size, MoreActionsAction, onSelect, onLongSelect)
             }
         }
 

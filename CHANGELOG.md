@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to Harf Keyboard are documented here.
+
+## [0.27] - 2026-12-18
+
+### Fixed
+- **Cold-start chat-export import (#1):** `ExpandableBinaryDictionary.batchUpdateEntriesForWords` now runs on the dictionary background executor under a single write lock after any queued dictionary reload completes, and reloads if a queued `close()` cleared the dictionary. Removed the obsolete "Open the keyboard once..." error hint from `TypingStyleLearner`.
+- **Unigram vs. bigram count reporting:** `batchUpdateEntriesForWords` now checks `!entry.ngramContext.isValid()` instead of `getPrevWordCount() == 0`, so unigrams (`EMPTY_PREV_WORDS_INFO`) are counted as words instead of bigrams.
+
+### Changed
+- **Toolbar More (`...`) button:** Moved `MoreActionsAction` from next to the left `>` toggle to the tail of the scrollable tool row as a flat icon, and switched left/right toolbar scroll fades to `canScrollBackward`/`canScrollForward`.
+
+### Tests
+- Added `ExpandableBinaryDictionaryBatchUpdateTest` covering cold-start reload ordering, queued `close()` recovery, and empty batches.
+
+## [0.26] - 2026-12-18
+
+### Fixed
+- **Chat-export learner silent failure:** `batchUpdateEntriesForWords` returns actual unigram/bigram insert counts and flush status (`BatchUpdateResult`) so failed writes report an error instead of success.
+- **Explicit sender opt-in:** Multi-sender chat exports no longer learn everyone when no sender is selected and "Also learn from other senders" is off.
+- **Legacy layout migration:** Mapped legacy `swiftkey_*` layout IDs to `harf_*` in `LayoutManager`.
+
+### Added
+- Offline multi-format typing-style learner (WhatsApp, Telegram, Discord, SwiftKey, plain text) with guided Settings UI (`LearnTypingStyleScreen`).
+- GitHub Actions JVM unit-test workflow (`.github/workflows/unit-tests.yml`).

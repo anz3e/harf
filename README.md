@@ -17,7 +17,7 @@
 - **Period flick key:** tap for `.` / `۔`, drag left for `!`, drag right for `?` / `؟` (routed through smart punctuation spacing), hold still for the punctuation tray.
 - **Single left-slot shortcut popups:** on `a` (Select All), `z` (Undo), `x` (Cut), `c` (Copy), `v` (Paste), and `y` (Redo), the action always sits alone in the single slot left of your resting finger while the default hint stays under your finger and everything else moves right — one consistent blind hold-and-slide-left gesture across all six keys.
 - **Non-cancelling popups & glide disarm:** long-press popups never cancel while your finger is down (releasing commits the nearest key), and opening a popup disarms glide typing so sliding in a popup never turns into a stray swipe word.
-- **Merged 40dp action/suggestion strip:** shows the tool row when the editor is empty, animated suggestions once text exists, and an inline toolbar toggle (`>` stays pinned, dims when empty, and dismisses QuickClip when paste pills are up).
+- **Merged 40dp action/suggestion strip:** shows the tool row when the editor is empty, animated suggestions once text exists, an inline toolbar toggle (`>` stays pinned, dims when empty, and dismisses QuickClip when paste pills are up), and the More (`...`) button placed cleanly at the end of the scrollable tool row.
 - **Tap-to-word-end & smart cursor stepping:** tapping strictly inside a word parks the cursor at the end of that word and refreshes suggestions; spacebar and backspace drag follow the direction of the text around the cursor (scanning past spaces/punctuation/digits) rather than the keyboard locale.
 
 ### Bug fixes over stock FUTO

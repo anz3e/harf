@@ -43,6 +43,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
@@ -67,6 +68,7 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
     private static final boolean DBG_STRESS_TEST = false;
 
     private static final int TIMEOUT_FOR_READ_OPS_IN_MILLISECONDS = 100;
+    private static final long TIMEOUT_FOR_BATCH_UPDATE_IN_SECONDS = 60;
 
     /**
      * The maximum length of a word in this dictionary.
@@ -401,9 +403,10 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
     }
 
     /**
-     * Harf: batch-inserts words and n-grams under a single write lock, running GC periodically
-     * and flushing to disk afterward. Returns actual inserted counts and flush status so callers
-     * never report a silent no-op as success.
+     * Harf: batch-inserts words and n-grams on the dictionary executor under a single write lock
+     * (after any queued reload completes), running GC periodically and flushing to disk afterward.
+     * Returns actual inserted counts and flush status so callers never report a silent no-op as
+     * success.
      */
     @Nonnull
     public BatchUpdateResult batchUpdateEntriesForWords(@Nonnull final List<BatchWordEntry> entries,
@@ -412,39 +415,60 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
             return new BatchUpdateResult(0, 0, false);
         }
         reloadDictionaryIfRequired();
-        int unigramsInserted = 0;
-        int bigramsInserted = 0;
-        boolean flushed = false;
-        mLock.writeLock().lock();
-        try {
-            final BinaryDictionary binaryDictionary = getBinaryDictionary();
-            if (binaryDictionary == null) {
-                return new BatchUpdateResult(0, 0, false);
-            }
-            for (int i = 0; i < entries.size(); i++) {
-                if (i > 0 && (i % 500 == 0)) {
-                    runGCIfRequiredLocked(true /* mindsBlockByGC */);
-                }
-                final BatchWordEntry entry = entries.get(i);
-                if (entry.word.isEmpty()
-                        || entry.word.length() > BinaryDictionary.DICTIONARY_MAX_WORD_LENGTH) {
-                    continue;
-                }
-                if (binaryDictionary.updateEntriesForWordWithNgramContext(
-                        entry.ngramContext, entry.word, isValidWord, entry.count, timestamp)) {
-                    if (entry.ngramContext.getPrevWordCount() == 0) {
-                        unigramsInserted++;
-                    } else {
-                        bigramsInserted++;
+        final CountDownLatch latch = new CountDownLatch(1);
+        final AtomicReference<BatchUpdateResult> resultHolder =
+                new AtomicReference<>(new BatchUpdateResult(0, 0, false));
+        asyncExecuteTaskWithWriteLock(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (isReloadRequired()) {
+                        reloadDictionaryLocked();
                     }
+                    final BinaryDictionary binaryDictionary = getBinaryDictionary();
+                    if (binaryDictionary == null) {
+                        return;
+                    }
+                    int unigramsInserted = 0;
+                    int bigramsInserted = 0;
+                    for (int i = 0; i < entries.size(); i++) {
+                        if (i > 0 && (i % 500 == 0)) {
+                            runGCIfRequiredLocked(true /* mindsBlockByGC */);
+                        }
+                        final BatchWordEntry entry = entries.get(i);
+                        if (entry.word.isEmpty()
+                                || entry.word.length()
+                                        > BinaryDictionary.DICTIONARY_MAX_WORD_LENGTH) {
+                            continue;
+                        }
+                        if (binaryDictionary.updateEntriesForWordWithNgramContext(
+                                entry.ngramContext, entry.word, isValidWord, entry.count,
+                                timestamp)) {
+                            if (!entry.ngramContext.isValid()) {
+                                unigramsInserted++;
+                            } else {
+                                bigramsInserted++;
+                            }
+                        }
+                    }
+                    runGCIfRequiredLocked(true /* mindsBlockByGC */);
+                    final boolean flushed = binaryDictionary.flush();
+                    resultHolder.set(
+                            new BatchUpdateResult(unigramsInserted, bigramsInserted, flushed));
+                } finally {
+                    latch.countDown();
                 }
             }
-            runGCIfRequiredLocked(true /* mindsBlockByGC */);
-            flushed = binaryDictionary.flush();
-        } finally {
-            mLock.writeLock().unlock();
+        });
+        try {
+            if (!latch.await(TIMEOUT_FOR_BATCH_UPDATE_IN_SECONDS, TimeUnit.SECONDS)) {
+                Log.e(TAG, "Timed out waiting for batch dictionary update.");
+            }
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            Log.e(TAG, "Interrupted while waiting for batch dictionary update.", e);
         }
-        return new BatchUpdateResult(unigramsInserted, bigramsInserted, flushed);
+        return resultHolder.get();
     }
 
     /**
@@ -703,6 +727,28 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
         return mBinaryDictionary == null || mNeedsToRecreate;
     }
 
+    private void reloadDictionaryLocked() {
+        if (!mDictFile.exists() || isNeededToRecreate()) {
+            // If the dictionary file does not exist or contents have been updated,
+            // generate a new one.
+            createNewDictionaryLocked();
+        } else if (getBinaryDictionary() == null) {
+            // Otherwise, load the existing dictionary.
+            loadBinaryDictionaryLocked();
+            final BinaryDictionary binaryDictionary = getBinaryDictionary();
+            if (binaryDictionary != null && !(isValidDictionaryLocked()
+                    // TODO: remove the check below
+                    && matchesExpectedBinaryDictFormatVersionForThisType(
+                            binaryDictionary.getFormatVersion()))) {
+                // Binary dictionary or its format version is not valid. Regenerate
+                // the dictionary file. createNewDictionaryLocked will remove the
+                // existing files if appropriate.
+                createNewDictionaryLocked();
+            }
+        }
+        clearNeedsToRecreate();
+    }
+
     /**
      * Reloads the dictionary. Access is controlled on a per dictionary file basis.
      */
@@ -711,30 +757,11 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
         if (!isReloading.compareAndSet(false, true)) {
             return;
         }
-        final File dictFile = mDictFile;
         asyncExecuteTaskWithWriteLock(new Runnable() {
             @Override
             public void run() {
                 try {
-                    if (!dictFile.exists() || isNeededToRecreate()) {
-                        // If the dictionary file does not exist or contents have been updated,
-                        // generate a new one.
-                        createNewDictionaryLocked();
-                    } else if (getBinaryDictionary() == null) {
-                        // Otherwise, load the existing dictionary.
-                        loadBinaryDictionaryLocked();
-                        final BinaryDictionary binaryDictionary = getBinaryDictionary();
-                        if (binaryDictionary != null && !(isValidDictionaryLocked()
-                                // TODO: remove the check below
-                                && matchesExpectedBinaryDictFormatVersionForThisType(
-                                        binaryDictionary.getFormatVersion()))) {
-                            // Binary dictionary or its format version is not valid. Regenerate
-                            // the dictionary file. createNewDictionaryLocked will remove the
-                            // existing files if appropriate.
-                            createNewDictionaryLocked();
-                        }
-                    }
-                    clearNeedsToRecreate();
+                    reloadDictionaryLocked();
                 } finally {
                     isReloading.set(false);
                 }

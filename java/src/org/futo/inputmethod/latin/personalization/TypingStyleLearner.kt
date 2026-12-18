@@ -740,7 +740,7 @@ object TypingStyleLearner {
                 bigramsLearned = written.bigramsInserted,
                 messagesProcessed = learned.messagesProcessed,
                 saved = false,
-                errorMessage = "Could not write to on-device typing history for ${locale.displayName}. Open the keyboard once in that language and try again.",
+                errorMessage = "Could not write to on-device typing history for ${locale.displayName}.",
             )
         }
         return ApplyResult(
