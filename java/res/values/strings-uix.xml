@@ -22,8 +22,6 @@
     <string name="action_emoji_title">Emojis</string>
     <string name="action_incognito_title">Incognito</string>
     <string name="action_incognito_active_talkback">Incognito mode active, tap to turn off</string>
-    <string name="prediction_settings_animate_suggestions">Animate suggestions</string>
-    <string name="prediction_settings_animate_suggestions_subtitle">Smooth suggestion crossfade, burst delay, and sticky slots (turn off for stock FUTO behavior)</string>
     <!-- Refers to the most recently used emojis -->
     <string name="action_emoji_category_most_recently_used">Recent</string>
     <string name="action_emoji_category_smileys_emotion">Smileys &amp; Emotion</string>

@@ -9,7 +9,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.settings.Settings
-import org.futo.inputmethod.latin.uix.AnimateSuggestionsSetting
 import org.futo.inputmethod.latin.uix.USE_TRANSFORMER_FINETUNING
 import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
 import org.futo.inputmethod.latin.uix.settings.Tip
@@ -99,12 +98,6 @@ val PredictiveTextMenu = UserSettingsMenu(
             subtitle = R.string.prefs_show_suggestions_summary,
             key = Settings.PREF_SHOW_SUGGESTIONS,
             default = {true}
-        ),
-
-        userSettingToggleDataStore(
-            title = R.string.prediction_settings_animate_suggestions,
-            subtitle = R.string.prediction_settings_animate_suggestions_subtitle,
-            setting = AnimateSuggestionsSetting,
         ),
 
         userSettingToggleSharedPrefs(

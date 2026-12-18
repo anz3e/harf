@@ -82,7 +82,7 @@ Flick mapping on the period key: **tap** commits `.` / `۔`, **drag left** commi
 | `java/res/values-sw600dp/config-per-form-factor.xml`, `values-sw768dp/config-per-form-factor.xml` | `config_default_sound_enabled` set to `false` to match smaller form factors, so folding/unfolding across `sw600dp` never flips sound on or off |
 | `java/src/org/futo/inputmethod/latin/uix/UixManager.kt` | `editorHasText` and `hasTextSelection` derived from editor contents (`LatinIME` selection callbacks, `GeneralIME`/`RichInputConnection`, and `onInputViewStarted()`/`onInputConnectionOverridden()`); `onEnterPressed()` opens tools after newline (auto-collapsing on the next typed key); removed persisted `ActionBarExpanded` and double-height sizing (also simplified in `KeyboardSizingCalculator.kt` and `DevSettings.kt`) |
 | `java/src/org/futo/inputmethod/latin/LatinIMELegacy.java` | removed the old `onEditorTextTyped()` per-key hook; passes `editorInfo` to `onInputViewStarted()` |
-| `java/src/org/futo/inputmethod/latin/uix/ActionBar.kt` | one merged 40dp strip with two animated modes (`Tools` and `Suggestions`, 180 ms slide/fade, snapping on new `editorSession`): shows tools when editor is empty, text is selected, Enter was just pressed, suggestions are empty (200 ms anti-flicker settle holding last non-empty words), or toggled; left `>` toggle stays pinned and dims when no suggestions/QuickClip can be toggled; right pinned actions stay fixed; `MoreActionsAction` (`...`) moved to the tail of the scrollable `ActionItems` row as a flat icon with `canScrollBackward`/`canScrollForward` edge fades; `AnimateSuggestionsSetting` (Text Prediction settings, default on) toggles draw-phase cached `TextLayoutResult` cadence-gated crossfade (`0ms` snap on `<140ms` bursts, `100ms` `0..40ms`/`25..100ms` crossfade on settled swaps), sticky side slots, and quoteless tinted verbatim pill on autocorrect — turning it off restores exact stock FUTO suggestion strip UX. Fixed `AutoFitText` `0×0` NaN guard, `Offset.Zero` pivot, and `LocalLayoutDirection`. No popup/double-height row. |
+| `java/src/org/futo/inputmethod/latin/uix/ActionBar.kt` | one merged 40dp strip with two animated modes (`Tools` and `Suggestions`, 180 ms slide/fade, snapping on new `editorSession`): shows tools when editor is empty, text is selected, Enter was just pressed, suggestions are empty (200 ms anti-flicker settle), or toggled; left `>` toggle stays pinned and dims when no suggestions/QuickClip can be toggled; right pinned actions stay fixed; `MoreActionsAction` (`...`) moved to the tail of the scrollable `ActionItems` row as a flat icon with `canScrollBackward`/`canScrollForward` edge fades; suggestion items themselves use stock FUTO instant rendering (with `AutoFitText` fixed for `0×0` NaN guard, `Offset.Zero` pivot, `LocalLayoutDirection`, and cached `TextLayoutResult`). No popup/double-height row. |
 | `java/src/org/futo/inputmethod/latin/uix/QuickClip.kt` | shows up to 4 copies from the last 3 minutes in chronological order (oldest → newest, left → right) using `ClipboardHistoryManager` + `primaryClip`; tapping a pill removes only that clip so sequential copies paste back-to-back, and appends a trailing space unless the text already ends with whitespace (also applied in `ClipboardHistoryAction.kt`) |
 | `java/src/org/futo/inputmethod/latin/utils/UrduTransliteration.kt` | Urdu script to Roman Urdu for voice output when `ur_Latn` is active: strips diacritics and normalizes Arabic look-alikes (`ي→ی`, `ك→ک`, `ة→ہ`) before frequent-word overrides and aspirated digraphs, and maps Urdu punctuation/digits (`، ؛ ؟ ۔ ۰-۹`) to ASCII |
 | `java/src/org/futo/inputmethod/latin/uix/actions/VoiceInputAction.kt` | routes final and partial voice results through `UrduTransliteration.toRoman` for `ur_Latn` before `ModelOutputSanitizer.sanitize()` (so auto-cap/spacing apply) and announces the sanitized text |
@@ -185,18 +185,43 @@ Run this on the emulator or the phone after any rebuild or upstream merge.
 
 ## 9. Parked work and notes for the next agent
 
-### Suggestion strip animation (updated in v0.32: cadence-gated draw-phase crossfade + toggle)
+### Suggestion strip animation (parked on `experiment/suggestion-strip-animation`)
 
-Implemented in `ActionBar.kt` and `GeneralIME.kt`, gated by `AnimateSuggestionsSetting` (*Settings
-→ Text Prediction → Animate suggestions*, off = exact stock FUTO suggestion UX):
-- `GeneralIME.updateSuggestions` uses an `80ms` mid-word burst debounce while composing (Space
-  commit remains instant via `ensureSuggestionsCompleted()`).
-- `resolveSuggestionSlots` keeps side candidates sticky in Left/Right, shows verbatim on Left only
-  when `mWillAutoCorrect` will override it (case-insensitively deduped) with a subtle tinted pill
-  instead of `"quotes"`, and anchors emoji on Right.
-- `CrossDissolveAutoFitText` caches intact `TextLayoutResult`s (0 recompositions/frame, preserves
-  Urdu cursive ligatures and ZWJ emojis), snaps in `0ms` during `<140ms` bursts or interruptions,
-  and runs a `100ms` asymmetric crossfade (`0..40ms` out, `25..100ms` in) on settled swaps.
+**Rule for future attempts:** do all suggestion-strip animation work on a separate branch (starting
+from `experiment/suggestion-strip-animation` or a fresh branch) and **never merge to `master` until
+verified side-by-side on device against Samsung Keyboard.** `master` stays on stock FUTO instant
+suggestion strip rendering.
+
+**What we learned from 60fps frame-by-frame analysis of Samsung One UI Keyboard:**
+- Samsung does **not** roll words vertically or fade whole words in/out from blank.
+- Samsung combines two things:
+  1. **Active-burst delay (~80–120ms)** while typing fast so the strip only updates 1–2 times per
+     word instead of churning on every keystroke.
+  2. **Per-character LCS glyph-level horizontal glide (~140ms):** shared characters anywhere in the
+     word (e.g., `i, n, g` in `doing` → `feeling`, or `s, m, l` in `small` → `smoothly`) stay 100%
+     solid and **physically slide horizontally (`oldX → newX`)** into their new positions; removed
+     characters fade out fast (`0..55%`) in place while added characters fade in (`25..100%`) at
+     their final positions.
+
+**History of failed attempts (all removed from `master`; v0.28–v0.32 preserved on
+`experiment/suggestion-strip-animation`):**
+1. **v0.5 / v0.8 / v0.9:** per-keystroke bounce, whole-strip horizontal slide, and `clipRect`
+   suffix slide — either too noisy, jarring row slide, or didn't visibly animate.
+2. **v0.28 / v0.29 (`Prefix Ink-Fill + Per-Slot Micro-Roll`):** `alpha 0→1` blanked slots mid-word
+   during fast typing and caused a `coerceIn` crash on Space; raising alpha floor to `0.55` still
+   felt blinky because suggestions churn faster than the animation.
+3. **v0.31 (`Per-codepoint SpanStyle letter-wave cross-dissolve`):** overlapping two independently
+   centered `AutoFitText` strings caused gaps (`c all`, `cl  ub`, `"samsu "`), muddy double-vision
+   (`k"c"`, `tclose`, `sSamsung`), broke Urdu cursive shaping/ZWJ emojis, and busted `TextMeasurer`
+   caches.
+4. **v0.32 (`Draw-phase cadence-gated whole-word crossfade + sticky slots + 80ms debounce`):**
+   preserved on branch `experiment/suggestion-strip-animation`. Still visually far from Samsung's
+   per-glyph horizontal glide feel; ripped out cleanly on `master` in v0.33.
+
+**If revisited on a branch:** must actually implement true per-glyph horizontal position
+interpolation (measured glyph x-offsets + LCS matching) for LTR/non-shaping scripts (with an
+intact-word fallback for Urdu/Arabic cursive ligatures and ZWJ emojis), paired with stable slot
+selection, and verify on-device at 60fps before merging.
 
 ### Keyboard launches one navbar height too high, then drops into place on first tap (unfixed)
 
