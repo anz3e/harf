@@ -518,6 +518,12 @@ val LanguageSettingsBottom = listOf(
         },
     ),
     userSettingNavigationItem(
+        title = R.string.language_settings_learn_typing_style,
+        subtitle = R.string.language_settings_learn_typing_style_subtitle,
+        style = NavigationItemStyle.Misc,
+        navigateTo = "learnTypingStyle",
+    ),
+    userSettingNavigationItem(
         title = R.string.language_settings_explore_voice_input_models_online,
         style = NavigationItemStyle.Misc,
         navigate = { nav ->

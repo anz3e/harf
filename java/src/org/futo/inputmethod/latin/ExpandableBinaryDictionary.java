@@ -37,6 +37,7 @@ import org.futo.inputmethod.latin.utils.WordInputEventForPersonalization;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -371,6 +372,58 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
                 Log.i(TAG, "  NgramContext: " + ngramContext + ", word: " + word);
             }
         }
+    }
+
+    public static final class BatchWordEntry {
+        public final NgramContext ngramContext;
+        public final String word;
+        public final int count;
+
+        public BatchWordEntry(@Nonnull final NgramContext ngramContext,
+                @Nonnull final String word, final int count) {
+            this.ngramContext = ngramContext;
+            this.word = word;
+            this.count = count;
+        }
+    }
+
+    /**
+     * Harf: batch-inserts words and n-grams under a single write lock, running GC periodically
+     * and flushing to disk afterward. Used by the offline typing-style learner.
+     */
+    public int batchUpdateEntriesForWords(@Nonnull final List<BatchWordEntry> entries,
+            final boolean isValidWord, final int timestamp) {
+        if (entries.isEmpty()) {
+            return 0;
+        }
+        reloadDictionaryIfRequired();
+        int inserted = 0;
+        mLock.writeLock().lock();
+        try {
+            final BinaryDictionary binaryDictionary = getBinaryDictionary();
+            if (binaryDictionary == null) {
+                return 0;
+            }
+            for (int i = 0; i < entries.size(); i++) {
+                if (i > 0 && (i % 500 == 0)) {
+                    runGCIfRequiredLocked(true /* mindsBlockByGC */);
+                }
+                final BatchWordEntry entry = entries.get(i);
+                if (entry.word.isEmpty()
+                        || entry.word.length() > BinaryDictionary.DICTIONARY_MAX_WORD_LENGTH) {
+                    continue;
+                }
+                if (binaryDictionary.updateEntriesForWordWithNgramContext(
+                        entry.ngramContext, entry.word, isValidWord, entry.count, timestamp)) {
+                    inserted++;
+                }
+            }
+            runGCIfRequiredLocked(true /* mindsBlockByGC */);
+            binaryDictionary.flush();
+        } finally {
+            mLock.writeLock().unlock();
+        }
+        return inserted;
     }
 
     /**

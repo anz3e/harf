@@ -87,6 +87,9 @@ Flick mapping on the period key: **tap** commits `.` / `۔`, **drag left** commi
 | `java/src/org/futo/inputmethod/latin/utils/UrduTransliteration.kt` | Urdu script to Roman Urdu for voice output when `ur_Latn` is active: strips diacritics and normalizes Arabic look-alikes (`ي→ی`, `ك→ک`, `ة→ہ`) before frequent-word overrides and aspirated digraphs, and maps Urdu punctuation/digits (`، ؛ ؟ ۔ ۰-۹`) to ASCII |
 | `java/src/org/futo/inputmethod/latin/uix/actions/VoiceInputAction.kt` | routes final and partial voice results through `UrduTransliteration.toRoman` for `ur_Latn` before `ModelOutputSanitizer.sanitize()` (so auto-cap/spacing apply) and announces the sanitized text |
 | `java/src/org/futo/inputmethod/latin/uix/BasicThemeProvider.kt` | `KeyHintsSetting` default `true` (was `false`): the SwiftKey layouts keep digits and symbols as `moreKeys`, and `LayoutEngine` only draws them as hints when this is on |
+| `java/src/org/futo/inputmethod/latin/personalization/TypingStyleLearner.kt` | offline in-memory multi-format parser for WhatsApp, Telegram, Discord, SwiftKey, and plain text; strips PII/names, breaks bigrams across dropped tokens, feeds unigrams + bigrams directly into `UserHistoryDictionary` |
+| `java/src/org/futo/inputmethod/latin/uix/settings/pages/LearnTypingStyle.kt` | guided Settings screen with per-app export instructions, language selector, zero-permission SAF file picker, and sender filter; wired via `Languages.kt` and `SettingsNavigator.kt` |
+| `java/src/org/futo/inputmethod/latin/ExpandableBinaryDictionary.java` | `batchUpdateEntriesForWords` single-lock batch writer with periodic GC + flush |
 
 ### Dictionaries
 
@@ -297,17 +300,16 @@ These were deliberately deferred by the owner. Do not start them until they are 
   not move `n` above it, so it is not a fix for this miss (it only affects `,`/`.`/functional key
   mis-hits).
 
-- **Autocorrect quality for `ur_Latn` / fast-tracking SwiftKey history** (owner wants more
-  discussion). Root causes found: the `ur_Latn` main dictionary built from SwiftKey
-  `sync_words.json` has flat frequency 150 per word, unigrams only, no bigrams/trigrams, and no
-  transformer/n-gram corpus or model. `UserHistoryDictionary` does learn committed words and
-  ngrams on device with a forgetting curve, but starts empty and stores unknown words with
-  `isValid=false`, so new Roman Urdu spellings learn slowly. Transformer finetuning
-  (`TrainingWorker`, `USE_TRANSFORMER_FINETUNING`) has no `ur_Latn` model to train. Ideas:
-  suggest-only mode for `ur_Latn` until seeded, build a frequency-weighted + bigram dictionary
-  from the owner's messages or an open Roman Urdu corpus, seed/import user history, add a
-  "never autocorrect this word" control, and later a compatible partially trained model. The
-  single-character autocorrect ban (`u`, `i`) was approved separately and is not parked.
+- **Autocorrect quality for `ur_Latn` / fast-tracking SwiftKey history** (partially addressed;
+  remaining parts parked for discussion). Root causes found: the `ur_Latn` main dictionary built
+  from SwiftKey `sync_words.json` has flat frequency 150 per word, unigrams only, no bigrams/trigrams,
+  and no transformer/n-gram corpus or model. `UserHistoryDictionary` learns committed words and
+  ngrams on device with a forgetting curve, while transformer finetuning (`TrainingWorker`,
+  `USE_TRANSFORMER_FINETUNING`) has no `ur_Latn` model to train. On-device history seeding via
+  chat exports is now built (`LearnTypingStyle.kt` / `TypingStyleLearner.kt`); remaining optional
+  follow-ups: bundling a public open-licensed Roman Urdu base dictionary, suggest-only mode until
+  seeded, a "never autocorrect this word" control, and later a compatible partially trained model.
+  The single-character autocorrect ban (`u`, `i`) was approved separately and is not parked.
 
 - **Per-user tap-position learning** (parked). FUTO passes actual touch coordinates into native
   proximity scoring (`WordComposer` input pointers), but does not learn the user's personal tap

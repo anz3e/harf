@@ -343,6 +343,8 @@
 
     <string name="language_settings_other_options">Other options</string>
     <string name="language_settings_import_resource_from_file">Import resource file</string>
+    <string name="language_settings_learn_typing_style">Learn from chat export</string>
+    <string name="language_settings_learn_typing_style_subtitle">Train predictions offline from WhatsApp, Telegram, Discord, or text files</string>
     <string name="language_settings_explore_voice_input_models_online">Explore voice input models</string>
     <string name="language_settings_explore_dictionaries_online">Explore dictionaries</string>
     <string name="language_settings_explore_transformers_online">Explore transformer models</string>

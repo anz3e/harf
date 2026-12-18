@@ -1,10 +1,13 @@
 # Harf Keyboard
 
 > **Unofficial modified fork of [FUTO Keyboard](https://github.com/futo-org/android-keyboard).**
-> Offline keyboard built on the FUTO Keyboard engine with SwiftKey-inspired layouts and gestures.
 > Distributed free of charge for non-commercial use under the [FUTO Source First License 1.1](LICENSE.md) — not affiliated with FUTO Holdings or Microsoft.
->
-> See [`FORK.md`](FORK.md) for the full list of modifications, invariants, upstream sync flow, and release checklist. Agent notes: [`AGENTS.md`](AGENTS.md).
+
+- **100% offline — no `INTERNET` permission, no telemetry, no cloud sync; no data ever leaves your device.**
+- **Built on the FUTO Keyboard engine** with SwiftKey-inspired layouts and gestures; supports all upstream FUTO languages.
+- **On-device typing-style learner** (Settings → Languages & Models → Learn from chat export) — trains predictions locally in memory from WhatsApp, Telegram, Discord, SwiftKey, or plain text exports without storing raw messages or requesting extra permissions.
+
+See [`FORK.md`](FORK.md) for the full list of modifications, invariants, upstream sync flow, and release checklist. Agent notes: [`AGENTS.md`](AGENTS.md).
 
 ---
 
