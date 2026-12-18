@@ -72,11 +72,25 @@ object LayoutManager {
         if(!initialized) throw IllegalStateException("LayoutManager method called without being initialized")
     }
 
+    // Harf: map pre-rebrand layout IDs so imported settings backups keep working.
+    private val legacyLayoutAliases = mapOf(
+        "swiftkey_qwerty" to "harf_qwerty",
+        "swiftkey_urdu" to "harf_urdu",
+        "swiftkey_123" to "harf_123",
+        "swiftkey_123_ur" to "harf_123_ur",
+        "swiftkey_symbols" to "harf_symbols",
+        "swiftkey_symbols_ur" to "harf_symbols_ur",
+    )
+
+    private fun resolveLayoutName(name: String): String =
+        legacyLayoutAliases[name] ?: name
+
     fun getLayout(context: Context, name: String): Keyboard {
         ensureInitialized()
         if(name.startsWith("custom")) return CustomLayout.getCustomLayout(context, name)
 
-        return layoutsById?.get(name)?.get(context) ?: throw IllegalArgumentException("Failed to find keyboard layout $name. Available layouts: ${layoutsById?.keys}")
+        val resolved = resolveLayoutName(name)
+        return layoutsById?.get(resolved)?.get(context) ?: throw IllegalArgumentException("Failed to find keyboard layout $name. Available layouts: ${layoutsById?.keys}")
     }
 
     fun getLayoutOrNull(context: Context, name: String): Keyboard? {
@@ -87,7 +101,8 @@ object LayoutManager {
             null
         }
 
-        return layoutsById?.get(name)?.get(context)
+        val resolved = resolveLayoutName(name)
+        return layoutsById?.get(resolved)?.get(context)
     }
 
     fun getLayoutMapping(context: Context): Map<Locale, List<String>> {
