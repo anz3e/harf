@@ -93,4 +93,18 @@ class ActionBarStateTest {
         assertTrue(shouldShowToolsMode(editorHasText = true, hasTextSelection = false, isActionsExpanded = false, hasVisibleSuggestions = false, emptySuggestionsSettled = true))
         assertFalse(shouldShowToolsMode(editorHasText = true, hasTextSelection = false, isActionsExpanded = false, hasVisibleSuggestions = true, emptySuggestionsSettled = false))
     }
+
+    @Test
+    fun inkFillSpanHandlesPrefixDropMidAnimationWithoutCrashing() {
+        // Regression for 0.28 crash: Space/new-word drops typedPrefixLength to 0 while
+        // previous inkStart (2..3) is still animating (inkProgress < 1f).
+        assertNull(computeInkFillSpan(wordLength = 3, typedPrefixLength = 0, inkStart = 2, inkEnd = 3, inkProgress = 0.4f))
+        assertNull(computeInkFillSpan(wordLength = 3, typedPrefixLength = 1, inkStart = 2, inkEnd = 3, inkProgress = 0.4f))
+        assertNull(computeInkFillSpan(wordLength = 0, typedPrefixLength = 2, inkStart = 0, inkEnd = 2, inkProgress = 0.2f))
+        assertNull(computeInkFillSpan(wordLength = 4, typedPrefixLength = 4, inkStart = 3, inkEnd = 4, inkProgress = 1.0f))
+
+        // Valid advancing ink-fill span.
+        assertEquals(3 to 4, computeInkFillSpan(wordLength = 4, typedPrefixLength = 4, inkStart = 3, inkEnd = 4, inkProgress = 0.5f))
+        assertEquals(2 to 3, computeInkFillSpan(wordLength = 5, typedPrefixLength = 3, inkStart = 2, inkEnd = 4, inkProgress = 0.25f))
+    }
 }

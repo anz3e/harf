@@ -207,10 +207,25 @@ private enum class ActionBarMode {
 }
 
 private val SuggestionMotionEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-private const val SUGGESTION_MICRO_ROLL_MS = 150
+private const val SUGGESTION_MICRO_ROLL_MS = 90
+private const val SUGGESTION_MICRO_ROLL_MIN_ALPHA = 0.55f
 private const val SUGGESTION_INK_FILL_MS = 120
-private val SuggestionMicroRollOffset = 6.dp
+private val SuggestionMicroRollOffset = 3.dp
 private const val EMPTY_SUGGESTIONS_SETTLE_MS = 200L
+
+internal fun computeInkFillSpan(
+    wordLength: Int,
+    typedPrefixLength: Int,
+    inkStart: Int,
+    inkEnd: Int,
+    inkProgress: Float,
+): Pair<Int, Int>? {
+    if (wordLength <= 0 || typedPrefixLength <= 0 || inkProgress >= 1f) return null
+    val maxPrefix = typedPrefixLength.coerceIn(0, wordLength)
+    val from = inkStart.coerceIn(0, maxPrefix)
+    val to = inkEnd.coerceIn(from, maxPrefix)
+    return if (to > from) from to to else null
+}
 
 internal fun shouldShowToolsMode(
     editorHasText: Boolean,
@@ -479,7 +494,11 @@ fun RowScope.SuggestionItem(
     val wordJustChanged = displayText != settledWord && displayText.isNotEmpty()
     val effectiveRoll = if (wordJustChanged) 0f else rollProgress.value
     val prefixJustAdvanced = displayText == settledWord && typedPrefixLength > settledPrefixLen
-    val effectiveInk = if (prefixJustAdvanced) 0f else inkProgress.value
+    val effectiveInk = when {
+        wordJustChanged -> 1f
+        prefixJustAdvanced -> 0f
+        else -> inkProgress.value
+    }
     val effectiveInkStart = if (prefixJustAdvanced) settledPrefixLen else inkStart
     val effectiveInkEnd = if (prefixJustAdvanced) typedPrefixLength else inkEnd
 
@@ -502,9 +521,21 @@ fun RowScope.SuggestionItem(
                     .padding(2.dp)
                     .graphicsLayer {
                         translationY = (1f - effectiveRoll) * SuggestionMicroRollOffset.toPx()
-                        alpha = effectiveRoll
+                        alpha = SUGGESTION_MICRO_ROLL_MIN_ALPHA +
+                            (1f - SUGGESTION_MICRO_ROLL_MIN_ALPHA) * effectiveRoll
                     }
                     .testTag("SuggestionItemText")
+                val fillSpan = if (isCenterSlot && !isVerbatim && !isEmoji) {
+                    computeInkFillSpan(
+                        wordLength = displayText.length,
+                        typedPrefixLength = typedPrefixLength,
+                        inkStart = effectiveInkStart,
+                        inkEnd = effectiveInkEnd,
+                        inkProgress = effectiveInk
+                    )
+                } else {
+                    null
+                }
                 if (isVerbatim) {
                     AutoFitText(
                         displayText,
@@ -512,18 +543,16 @@ fun RowScope.SuggestionItem(
                         modifier = modifier
                     )
                 } else if (isCenterSlot && !isEmoji &&
-                    (typedPrefixLength in 1 until displayText.length || effectiveInk < 1f)
+                    (typedPrefixLength in 1 until displayText.length || fillSpan != null)
                 ) {
                     val tailColor = color.copy(alpha = color.alpha * 0.48f)
                     val annotated = buildAnnotatedString {
                         append(displayText)
-                        val fillFrom = effectiveInkStart.coerceIn(0, displayText.length)
-                        val fillTo = effectiveInkEnd.coerceIn(fillFrom, typedPrefixLength.coerceAtMost(displayText.length))
-                        if (fillTo > fillFrom && effectiveInk < 1f) {
+                        if (fillSpan != null) {
                             addStyle(
                                 SpanStyle(color = lerp(tailColor, color, effectiveInk)),
-                                fillFrom,
-                                fillTo
+                                fillSpan.first,
+                                fillSpan.second
                             )
                         }
                         if (typedPrefixLength in 1 until displayText.length) {

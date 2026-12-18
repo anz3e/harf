@@ -2,6 +2,15 @@
 
 All notable changes to Harf Keyboard are documented here.
 
+## [0.29] - 2026-12-18
+
+### Fixed
+- **Crash during fast typing after prefix ink-fill:** `ActionBar.SuggestionItem` called `coerceIn(fillFrom, typedPrefixLength)` when `typedPrefixLength` dropped to `0` (e.g. Space or new word) while an ink-fill animation was still mid-flight, throwing `IllegalArgumentException`. Clamped span bounds cleanly via `computeInkFillSpan` and reset `effectiveInk` on word change.
+- **Suggestion bar blinking at fast typing speed:** Raised per-slot micro-roll floor from `alpha = 0f` (blanking out mid-word) to `0.55f → 1f` with a snappier `90ms` / `3dp` lift so words stay legible and never flash blank between rapid keystrokes.
+
+### Tests
+- Added `inkFillSpanHandlesPrefixDropMidAnimationWithoutCrashing` regression test in `ActionBarStateTest`.
+
 ## [0.28] - 2026-12-18
 
 ### Added
