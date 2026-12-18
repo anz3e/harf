@@ -163,6 +163,7 @@ VERSION_CODE=1005 VERSION_NAME=harf-0.5 ./gradlew assembleUnstableRelease
 
 Run this on the emulator or the phone after any rebuild or upstream merge.
 
+- [ ] `VERSION_CODE=1000 VERSION_NAME=harf-test ./gradlew testUnstableDebugUnitTest` passes green (also runs automatically in `.github/workflows/unit-tests.yml`).
 - [ ] `assembleUnstableRelease` builds green.
 - [ ] Keyboard opens with the Harf QWERTY layout; no "VIEW LAYOUT ERROR DETAILS" panel.
 - [ ] Q row shows digits as hints; A row shows `@ # & * - + = ( )`; Z row shows `_ $ " ' : ; /`.

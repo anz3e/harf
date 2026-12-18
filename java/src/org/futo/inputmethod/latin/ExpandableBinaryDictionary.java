@@ -387,22 +387,39 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
         }
     }
 
+    public static final class BatchUpdateResult {
+        public final int unigramsInserted;
+        public final int bigramsInserted;
+        public final boolean flushed;
+
+        public BatchUpdateResult(final int unigramsInserted, final int bigramsInserted,
+                final boolean flushed) {
+            this.unigramsInserted = unigramsInserted;
+            this.bigramsInserted = bigramsInserted;
+            this.flushed = flushed;
+        }
+    }
+
     /**
      * Harf: batch-inserts words and n-grams under a single write lock, running GC periodically
-     * and flushing to disk afterward. Used by the offline typing-style learner.
+     * and flushing to disk afterward. Returns actual inserted counts and flush status so callers
+     * never report a silent no-op as success.
      */
-    public int batchUpdateEntriesForWords(@Nonnull final List<BatchWordEntry> entries,
+    @Nonnull
+    public BatchUpdateResult batchUpdateEntriesForWords(@Nonnull final List<BatchWordEntry> entries,
             final boolean isValidWord, final int timestamp) {
         if (entries.isEmpty()) {
-            return 0;
+            return new BatchUpdateResult(0, 0, false);
         }
         reloadDictionaryIfRequired();
-        int inserted = 0;
+        int unigramsInserted = 0;
+        int bigramsInserted = 0;
+        boolean flushed = false;
         mLock.writeLock().lock();
         try {
             final BinaryDictionary binaryDictionary = getBinaryDictionary();
             if (binaryDictionary == null) {
-                return 0;
+                return new BatchUpdateResult(0, 0, false);
             }
             for (int i = 0; i < entries.size(); i++) {
                 if (i > 0 && (i % 500 == 0)) {
@@ -415,15 +432,19 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
                 }
                 if (binaryDictionary.updateEntriesForWordWithNgramContext(
                         entry.ngramContext, entry.word, isValidWord, entry.count, timestamp)) {
-                    inserted++;
+                    if (entry.ngramContext.getPrevWordCount() == 0) {
+                        unigramsInserted++;
+                    } else {
+                        bigramsInserted++;
+                    }
                 }
             }
             runGCIfRequiredLocked(true /* mindsBlockByGC */);
-            binaryDictionary.flush();
+            flushed = binaryDictionary.flush();
         } finally {
             mLock.writeLock().unlock();
         }
-        return inserted;
+        return new BatchUpdateResult(unigramsInserted, bigramsInserted, flushed);
     }
 
     /**

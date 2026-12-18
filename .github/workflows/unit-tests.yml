@@ -1,0 +1,33 @@
+name: Unit Tests
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Check shell and dictionary scripts
+        run: |
+          bash -n tools/sync-upstream.sh
+          python3 -m py_compile tools/build-urdu-dict/*.py
+
+      - name: Run JVM unit tests
+        env:
+          VERSION_CODE: "1000"
+          VERSION_NAME: "harf-ci"
+        run: ./gradlew testUnstableDebugUnitTest --console=plain

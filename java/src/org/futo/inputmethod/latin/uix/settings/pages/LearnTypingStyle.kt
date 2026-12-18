@@ -349,7 +349,7 @@ fun LearnTypingStyleScreen(navController: NavHostController = rememberNavControl
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Tap your name(s) to learn only your typing style (leave unselected to learn from all).",
+                        text = "Tap your name(s) below so Harf learns only your typing style, or turn on the switch to include everyone.",
                         style = Typography.SmallMl,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -411,6 +411,7 @@ fun LearnTypingStyleScreen(navController: NavHostController = rememberNavControl
 
             // Step 4: Learn on device
             val learnStepNumber = if (hasSenders) 4 else 3
+            val needsSenderSelection = hasSenders && selectedSenders.isEmpty() && !includeOtherSenders
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "Step $learnStepNumber · Learn on device",
@@ -418,12 +419,21 @@ fun LearnTypingStyleScreen(navController: NavHostController = rememberNavControl
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
+                if (needsSenderSelection) {
+                    Text(
+                        text = "Pick your sender name in Step 3 (or turn on \"Also learn from other senders\") to continue.",
+                        style = Typography.SmallMl,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
                 Button(
                     onClick = {
                         val scan = scanResult ?: return@Button
                         scope.launch {
                             isLearning = true
                             learnError = null
+                            applyResult = null
                             try {
                                 val res = withContext(Dispatchers.IO) {
                                     val learned = TypingStyleLearner.extractLearnedData(
@@ -434,8 +444,12 @@ fun LearnTypingStyleScreen(navController: NavHostController = rememberNavControl
                                     )
                                     TypingStyleLearner.applyToUserHistory(context, selectedLocale, learned)
                                 }
-                                applyResult = res
-                                appliedLanguageName = selectedLanguageName
+                                if (res.saved) {
+                                    applyResult = res
+                                    appliedLanguageName = selectedLanguageName
+                                } else {
+                                    learnError = res.errorMessage ?: "Could not save learned words to typing history."
+                                }
                             } catch (e: Exception) {
                                 learnError = e.message ?: "Failed to update typing history."
                             } finally {
@@ -443,7 +457,7 @@ fun LearnTypingStyleScreen(navController: NavHostController = rememberNavControl
                             }
                         }
                     },
-                    enabled = scanResult != null && !isScanning && !isLearning,
+                    enabled = scanResult != null && !isScanning && !isLearning && !needsSenderSelection,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {

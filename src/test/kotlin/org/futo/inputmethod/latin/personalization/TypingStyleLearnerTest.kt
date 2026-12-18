@@ -125,4 +125,30 @@ class TypingStyleLearnerTest {
         assertTrue("سلام" in urduLearned.unigrams.map { it.first })
         assertTrue(("کیا" to "حال") in urduLearned.bigrams.map { it.first to it.second })
     }
+
+    @Test
+    fun multiSenderChatLearnsNothingWhenNoSenderSelectedAndIncludeOthersOff() {
+        val chat = """
+            12/14/26, 10:00 AM - Alex: hello world hello world
+            12/14/26, 10:01 AM - Bilal: other words other words
+        """.trimIndent()
+        val scan = TypingStyleLearner.scanNamedText("chat.txt", chat)
+
+        val noneSelected = TypingStyleLearner.extractLearnedData(
+            scan = scan,
+            selectedSenders = emptySet(),
+            includeOtherSenders = false,
+        )
+        assertEquals(0, noneSelected.messagesProcessed)
+        assertTrue(noneSelected.unigrams.isEmpty())
+
+        val optedIn = TypingStyleLearner.extractLearnedData(
+            scan = scan,
+            selectedSenders = emptySet(),
+            includeOtherSenders = true,
+        )
+        assertEquals(2, optedIn.messagesProcessed)
+        assertTrue("hello" in optedIn.unigrams.map { it.first })
+        assertTrue("other" in optedIn.unigrams.map { it.first })
+    }
 }

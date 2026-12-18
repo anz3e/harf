@@ -113,6 +113,8 @@ object TypingStyleLearner {
         val wordsLearned: Int,
         val bigramsLearned: Int,
         val messagesProcessed: Int,
+        val saved: Boolean,
+        val errorMessage: String? = null,
     )
 
     fun scanUris(context: Context, uris: List<Uri>): ScanResult {
@@ -599,7 +601,7 @@ object TypingStyleLearner {
 
             val sender = msg.sender?.trim()?.lowercase(Locale.ROOT)
             val weight = when {
-                sender == null || selectedFolded.isEmpty() -> 1
+                sender == null -> 1
                 sender in selectedFolded -> 2
                 includeOtherSenders -> 1
                 else -> continue
@@ -697,7 +699,13 @@ object TypingStyleLearner {
         learned: LearnedData,
     ): ApplyResult {
         if (learned.unigrams.isEmpty() && learned.bigrams.isEmpty()) {
-            return ApplyResult(0, 0, learned.messagesProcessed)
+            return ApplyResult(
+                wordsLearned = 0,
+                bigramsLearned = 0,
+                messagesProcessed = learned.messagesProcessed,
+                saved = false,
+                errorMessage = "No repeated words found for the selected sender(s). Try selecting more messages or enabling other senders.",
+            )
         }
         val dict = PersonalizationHelper.getUserHistoryDictionary(context, locale, null)
         val timestampSec = (System.currentTimeMillis() / 1000L).toInt()
@@ -724,11 +732,22 @@ object TypingStyleLearner {
             )
         }
 
-        dict.batchUpdateEntriesForWords(entries, true /* isValidWord */, timestampSec)
+        val written = dict.batchUpdateEntriesForWords(entries, true /* isValidWord */, timestampSec)
+        val totalWritten = written.unigramsInserted + written.bigramsInserted
+        if (!written.flushed || totalWritten == 0) {
+            return ApplyResult(
+                wordsLearned = written.unigramsInserted,
+                bigramsLearned = written.bigramsInserted,
+                messagesProcessed = learned.messagesProcessed,
+                saved = false,
+                errorMessage = "Could not write to on-device typing history for ${locale.displayName}. Open the keyboard once in that language and try again.",
+            )
+        }
         return ApplyResult(
-            wordsLearned = learned.unigrams.size,
-            bigramsLearned = learned.bigrams.size,
+            wordsLearned = written.unigramsInserted,
+            bigramsLearned = written.bigramsInserted,
             messagesProcessed = learned.messagesProcessed,
+            saved = true,
         )
     }
 
