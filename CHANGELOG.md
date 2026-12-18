@@ -2,6 +2,17 @@
 
 All notable changes to Harf Keyboard are documented here.
 
+## [0.28] - 2026-12-18
+
+### Added
+- **Manual Incognito mode (`IncognitoAction`):** Toolbar toggle that pauses `UserHistoryDictionary` learning, transformer training logs, clipboard history & screenshot capture, QuickClip surfaces, and recent-emoji tracking, with a persistent clickable toolbar badge while active.
+- **Kaomoji & curated Symbols tabs:** Added an `Emoji | Kaomoji | Symbols` switcher inside the emoji drawer with searchable offline categories (Happy, Love, Shrug, Sad, Angry, Surprise, Cool, Animals; Arrows, Math, Fractions, Currency, Marks, Shapes).
+- **Suggestion strip animation (Prefix Ink-Fill + Per-Slot Micro-Roll):** Normalized `SuggestionItems` onto three stable positional slots so autocorrect transitions never reset slot state. Changed slots roll up `6dp` with fade (`150ms`, `CubicBezierEasing(0.2, 0, 0, 1)`) while unchanged words stay stationary; on the center slot, untyped predicted tails render muted and newly typed characters ink-fill to full contrast (`120ms`).
+- **Smarter toolbar auto-show:** Action bar now automatically surfaces Tools when the suggestion strip has no visible suggestions (with a `200ms` settle delay to avoid mid-typing flicker), when text is selected, or right after pressing Enter (auto-collapsing back to Suggestions on the next typed key).
+
+### Tests
+- Added `ActionBarStateTest` and `IncognitoAndGlyphsTest` covering prefix ink-fill matching, stable 3-slot resolution, toolbar auto-show rules, Incognito toggling, and Kaomoji/Symbol catalog search.
+
 ## [0.27] - 2026-12-18
 
 ### Fixed

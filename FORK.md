@@ -80,9 +80,9 @@ Flick mapping on the period key: **tap** commits `.` / `۔`, **drag left** commi
 | `java/src/org/futo/inputmethod/latin/settings/Settings.java` | `readKeypressSoundVolume()` treats `<= 0.0f` as system default (healing previously persisted `0.0f` silent prefs), and `loadSettings()` notifies `AudioAndHapticFeedbackManager.onSettingsChanged()` directly |
 | `java/src/org/futo/inputmethod/latin/uix/settings/pages/Typing.kt` | `keySoundVolumeSetting` defaults to `-1.0f` instead of `0.0f` (preventing Typing Settings from silently persisting muted `0.0f` volume while displaying "Default") |
 | `java/res/values-sw600dp/config-per-form-factor.xml`, `values-sw768dp/config-per-form-factor.xml` | `config_default_sound_enabled` set to `false` to match smaller form factors, so folding/unfolding across `sw600dp` never flips sound on or off |
-| `java/src/org/futo/inputmethod/latin/uix/UixManager.kt` | `editorHasText` derived from editor contents (`LatinIME` selection callbacks, `GeneralIME`/`RichInputConnection.hasText()`, and `onInputViewStarted()`/`onInputConnectionOverridden()`); removed persisted `ActionBarExpanded` and double-height sizing (also simplified in `KeyboardSizingCalculator.kt` and `DevSettings.kt`) |
+| `java/src/org/futo/inputmethod/latin/uix/UixManager.kt` | `editorHasText` and `hasTextSelection` derived from editor contents (`LatinIME` selection callbacks, `GeneralIME`/`RichInputConnection`, and `onInputViewStarted()`/`onInputConnectionOverridden()`); `onEnterPressed()` opens tools after newline (auto-collapsing on the next typed key); removed persisted `ActionBarExpanded` and double-height sizing (also simplified in `KeyboardSizingCalculator.kt` and `DevSettings.kt`) |
 | `java/src/org/futo/inputmethod/latin/LatinIMELegacy.java` | removed the old `onEditorTextTyped()` per-key hook; passes `editorInfo` to `onInputViewStarted()` |
-| `java/src/org/futo/inputmethod/latin/uix/ActionBar.kt` | one merged 40dp strip with two animated modes (`Tools` and `Suggestions`, 180 ms slide/fade, snapping on new `editorSession`): tool row while empty or toggled, suggestions once text exists; left `>` toggle stays pinned, dims/disables when empty (unless QuickClip is covering the strip, where tapping `>` dismisses QuickClip to the tool row); right pinned actions stay fixed; `MoreActionsAction` (`...`) moved to the tail of the scrollable `ActionItems` row as a flat icon with `canScrollBackward`/`canScrollForward` edge fades. No popup/double-height row. |
+| `java/src/org/futo/inputmethod/latin/uix/ActionBar.kt` | one merged 40dp strip with two animated modes (`Tools` and `Suggestions`, 180 ms slide/fade, snapping on new `editorSession`): shows tools when editor is empty, text is selected, Enter was just pressed, suggestions are empty (200 ms anti-flicker settle), or toggled; left `>` toggle stays pinned and dims when no suggestions/QuickClip can be toggled; right pinned actions stay fixed; `MoreActionsAction` (`...`) moved to the tail of the scrollable `ActionItems` row as a flat icon with `canScrollBackward`/`canScrollForward` edge fades; `SuggestionItems` keeps 3 stable positional slots with per-slot 150 ms `6dp` vertical micro-roll on word change and 120 ms center-slot prefix ink-fill (`CubicBezierEasing(0.2, 0, 0, 1)`). No popup/double-height row. |
 | `java/src/org/futo/inputmethod/latin/uix/QuickClip.kt` | shows up to 4 copies from the last 3 minutes in chronological order (oldest → newest, left → right) using `ClipboardHistoryManager` + `primaryClip`; tapping a pill removes only that clip so sequential copies paste back-to-back, and appends a trailing space unless the text already ends with whitespace (also applied in `ClipboardHistoryAction.kt`) |
 | `java/src/org/futo/inputmethod/latin/utils/UrduTransliteration.kt` | Urdu script to Roman Urdu for voice output when `ur_Latn` is active: strips diacritics and normalizes Arabic look-alikes (`ي→ی`, `ك→ک`, `ة→ہ`) before frequent-word overrides and aspirated digraphs, and maps Urdu punctuation/digits (`، ؛ ؟ ۔ ۰-۹`) to ASCII |
 | `java/src/org/futo/inputmethod/latin/uix/actions/VoiceInputAction.kt` | routes final and partial voice results through `UrduTransliteration.toRoman` for `ur_Latn` before `ModelOutputSanitizer.sanitize()` (so auto-cap/spacing apply) and announces the sanitized text |
@@ -90,6 +90,8 @@ Flick mapping on the period key: **tap** commits `.` / `۔`, **drag left** commi
 | `java/src/org/futo/inputmethod/latin/personalization/TypingStyleLearner.kt` | offline in-memory multi-format parser for WhatsApp, Telegram, Discord, SwiftKey, and plain text; strips PII/names, breaks bigrams across dropped tokens, feeds unigrams + bigrams directly into `UserHistoryDictionary` |
 | `java/src/org/futo/inputmethod/latin/uix/settings/pages/LearnTypingStyle.kt` | guided Settings screen with per-app export instructions, language selector, zero-permission SAF file picker, and sender filter; wired via `Languages.kt` and `SettingsNavigator.kt` |
 | `java/src/org/futo/inputmethod/latin/ExpandableBinaryDictionary.java` | `batchUpdateEntriesForWords` executor-serialized single-lock batch writer (waits for reload, periodic GC + flush) |
+| `java/src/org/futo/inputmethod/latin/uix/actions/IncognitoAction.kt` | manual `IncognitoMode` state + toolbar toggle; pauses `SettingsValues.isPersonalizationEnabled()`, `LanguageModelFacilitator.addToHistory()`, `ClipboardHistoryManager` clip/screenshot capture, `QuickClip`, and `EmojiTracker.useEmoji()`, with active indicator badge in `ActionBar.kt` |
+| `java/src/org/futo/inputmethod/latin/uix/actions/emoji/KaomojiAndSymbols.kt` | offline searchable Kaomoji and curated Symbols grids wired as `Emoji | Kaomoji | Symbols` tabs inside `EmojiAction.kt` |
 
 ### Dictionaries
 
@@ -183,41 +185,14 @@ Run this on the emulator or the phone after any rebuild or upstream merge.
 
 ## 9. Parked work and notes for the next agent
 
-### Suggestion strip animation (removed in v0.10, revisit with a clearer spec)
+### Suggestion strip animation (implemented in v0.28: Prefix Ink-Fill + Per-Slot Micro-Roll)
 
-Owner's goal, in his words: nothing about the strip should move as a row; only the characters that
-newly appear in a suggestion word should animate in. Typing `deep seek`: after `dee` the slot
-shows `deep`; pressing `p` should slide in only the new `p` (rest of the word static); after the
-space, `seek` is a different word so it may slide in whole; typing `s`,`e`,`e`,`k` should animate
-only each new letter, not the word.
-
-Explicitly NOT wanted: whole-strip/row slide, per-keystroke fade of the whole row.
-
-History of attempts (all in `ActionBar.kt`, `RowScope.SuggestionItem` / `AutoFitText`):
-
-1. v0.5: `Animatable` per keystroke, alpha 0.45 to 1 and 26 dp translation in place, 110 ms,
-   keyed on the `words` object. Feedback: "too fast, cannot see a thing"; it also re-triggered on
-   every keystroke because `words` changes even when visible text does not.
-2. v0.8: `AnimatedContent` cross-slide of the whole strip (out left, in from right, 220 ms,
-   `FastOutSlowInEasing`, `contentKey` = first 4 candidate strings). Feedback: "not way too fast
-   but not user friendly, whole bar slides away on every key stroke". Wrong level: row instead of
-   character.
-3. v0.9: `AnimatedAutoFitText`: each slot kept its previous word, static longest-common-prefix,
-   changed suffix drawn from the same `TextLayoutResult` with `clipRect` at
-   `measurement.getBoundingBox(prefixLength - 1)` and a `translate` over an `Animatable`
-   (170 ms, `FastOutSlowInEasing`), mirrored for RTL. Feedback: "not animating at all". It was
-   removed in v0.10 without finding out why: either the trigger never fired (the per-slot
-   previous word never differed in the way the code assumed) or the draw-phase read of the
-   animation did not restart. If you retry, instrument the `LaunchedEffect` with a log first
-   instead of guessing.
-
-Where it would hook in: `ActionBar.kt` `RowScope.SuggestionItem` renders the word through
-`AutoFitText(text, style, modifier)` (a `Canvas` with `rememberTextMeasurer`, horizontal
-autofit via `scale`). The strip content branch in `ActionBar()` picks between the tool row
-(`!editorHasText`), `SuggestionItems`, and a spacer.
-
-Anything you add here must not change `SuggestionItems`' slot structure: three positional slots
-(plus separators) are what gives each slot a stable identity across recompositions.
+Implemented in `ActionBar.kt`: `SuggestionItems` normalizes typing states onto three stable
+positional slots (`resolveSuggestionSlots`) so flipping autocorrect on/off never recreates slots.
+Unchanged words stay stationary; when a slot changes to a different word, only that slot rolls up
+`6dp` with fade (`150ms`, `CubicBezierEasing(0.2, 0, 0, 1)`). On the center slot, any untyped
+predicted tail is rendered muted (`0.48` alpha) and newly confirmed letters ink-fill to full color
+(`120ms`, same easing) without moving the word.
 
 ### Keyboard launches one navbar height too high, then drops into place on first tap (unfixed)
 

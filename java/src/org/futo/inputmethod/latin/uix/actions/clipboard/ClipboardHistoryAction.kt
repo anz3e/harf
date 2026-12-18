@@ -93,6 +93,7 @@ import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.common.Constants
 import org.futo.inputmethod.latin.uix.Action
 import org.futo.inputmethod.latin.uix.ActionHeaderSearch
+import org.futo.inputmethod.latin.uix.actions.IncognitoMode
 import org.futo.inputmethod.latin.uix.ActionWindow
 import org.futo.inputmethod.latin.uix.DialogRequestItem
 import org.futo.inputmethod.latin.uix.PersistentActionState
@@ -510,6 +511,7 @@ class ClipboardHistoryManager(val context: Context, val coroutineScope: Lifecycl
     }
 
     internal fun onImageAdded(mimeTypes: List<String>, uri: Uri, timestamp: Long = System.currentTimeMillis(), keepUri: Boolean = false) {
+        if (IncognitoMode.isEnabled()) return
         // We may get exceptions here from opening uri, invalid image, etc
         // so let's just ignore them
         try {
@@ -581,6 +583,7 @@ class ClipboardHistoryManager(val context: Context, val coroutineScope: Lifecycl
 
     private val primaryClipChangedListener = object : ClipboardManager.OnPrimaryClipChangedListener {
             override fun onPrimaryClipChanged() {
+                if (IncognitoMode.isEnabled()) return
                 if (!context.getSettingBlocking(ClipboardHistoryEnabled)) return
 
                 val clip = try {

@@ -8,6 +8,8 @@ import android.view.View
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -68,8 +70,10 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Alignment.Companion.Center
 import androidx.compose.ui.Alignment.Companion.CenterVertically
@@ -88,6 +92,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -102,7 +107,9 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -120,6 +127,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.datastore.preferences.core.intPreferencesKey
+import kotlinx.coroutines.delay
 import org.futo.inputmethod.engine.ExpandableSuggestionBarConfiguration
 import org.futo.inputmethod.latin.DisplayTop4Setting
 import org.futo.inputmethod.latin.R
@@ -131,6 +139,8 @@ import org.futo.inputmethod.latin.SuggestionBlacklist
 import org.futo.inputmethod.latin.common.Constants
 import org.futo.inputmethod.latin.suggestions.SuggestionStripViewListener
 import org.futo.inputmethod.latin.uix.actions.FavoriteActions
+import org.futo.inputmethod.latin.uix.actions.IncognitoAction
+import org.futo.inputmethod.latin.uix.actions.IncognitoMode
 import org.futo.inputmethod.latin.uix.actions.MoreActionsAction
 import org.futo.inputmethod.latin.uix.actions.PinnedActions
 import org.futo.inputmethod.latin.uix.actions.toActionList
@@ -196,6 +206,38 @@ private enum class ActionBarMode {
     Suggestions
 }
 
+private val SuggestionMotionEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+private const val SUGGESTION_MICRO_ROLL_MS = 150
+private const val SUGGESTION_INK_FILL_MS = 120
+private val SuggestionMicroRollOffset = 6.dp
+private const val EMPTY_SUGGESTIONS_SETTLE_MS = 200L
+
+internal fun shouldShowToolsMode(
+    editorHasText: Boolean,
+    hasTextSelection: Boolean,
+    isActionsExpanded: Boolean,
+    hasVisibleSuggestions: Boolean,
+    emptySuggestionsSettled: Boolean,
+): Boolean = !editorHasText || hasTextSelection || isActionsExpanded ||
+    (!hasVisibleSuggestions && emptySuggestionsSettled)
+
+internal fun computeTypedPrefixLength(
+    word: String,
+    typedWord: String?,
+    isCenterSlot: Boolean,
+    isVerbatim: Boolean,
+    isEmoji: Boolean,
+): Int {
+    if (!isCenterSlot || isVerbatim || isEmoji || typedWord.isNullOrEmpty() || word.isEmpty()) {
+        return 0
+    }
+    return if (word.startsWith(typedWord, ignoreCase = true)) {
+        typedWord.length.coerceAtMost(word.length)
+    } else {
+        0
+    }
+}
+
 
 interface ImportantNotice {
     @Composable fun getText(): String
@@ -256,11 +298,27 @@ fun AutoFitText(
     style: TextStyle = TextStyle.Default,
     layoutDirection: LayoutDirection = LayoutDirection.Ltr
 ) {
+    AutoFitText(
+        text = AnnotatedString(text),
+        modifier = modifier,
+        style = style,
+        layoutDirection = layoutDirection
+    )
+}
+
+@OptIn(ExperimentalTextApi::class)
+@Composable
+fun AutoFitText(
+    text: AnnotatedString,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle.Default,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr
+) {
     val measurer = rememberTextMeasurer()
 
-    Canvas(modifier = modifier.fillMaxSize(), contentDescription = text) {
+    Canvas(modifier = modifier.fillMaxSize(), contentDescription = text.text) {
         val measurement = measurer.measure(
-            text = AnnotatedString(text),
+            text = text,
             style = style,
             overflow = TextOverflow.Visible,
             softWrap = false,
@@ -300,8 +358,18 @@ fun TextStyle.withCustomFont(orDefault: FontFamily? = null): TextStyle {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, forcePrimary: Boolean, isEmoji: Boolean) {
-    val wordInfo = words.getInfoOrNull(idx)
+fun RowScope.SuggestionItem(
+    words: SuggestedWords,
+    idx: Int,
+    isPrimary: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    forcePrimary: Boolean,
+    isEmoji: Boolean,
+    isCenterSlot: Boolean = false,
+    typedWord: String? = null,
+) {
+    val wordInfo = if (idx >= 0) words.getInfoOrNull(idx) else null
     val isVerbatim = wordInfo?.kind == KIND_TYPED
     val word = wordInfo?.mWord
 
@@ -351,10 +419,75 @@ fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean,
         false -> suggestionStyleAlternative
     }.copy(color = color).withCustomFont(potentiallyCompatEmojiFont)
 
+    val displayText = when {
+        word == null -> ""
+        isVerbatim -> '"' + word + '"'
+        else -> word
+    }
+    val typedPrefixLength = if (word == null) 0 else computeTypedPrefixLength(
+        word = word,
+        typedWord = typedWord,
+        isCenterSlot = isCenterSlot,
+        isVerbatim = isVerbatim,
+        isEmoji = isEmoji
+    )
+
+    // Per-slot micro-roll (150ms, 6dp up + fade) ONLY when a slot's word changes,
+    // plus 120ms prefix ink-fill when newly typed letters confirm part of the same word.
+    val rollProgress = remember { Animatable(1f) }
+    var settledWord by remember { mutableStateOf(displayText) }
+    val inkProgress = remember { Animatable(1f) }
+    var settledPrefixLen by remember { mutableIntStateOf(typedPrefixLength) }
+    var inkStart by remember { mutableIntStateOf(typedPrefixLength) }
+    var inkEnd by remember { mutableIntStateOf(typedPrefixLength) }
+
+    LaunchedEffect(displayText, typedPrefixLength) {
+        if (displayText != settledWord) {
+            settledWord = displayText
+            settledPrefixLen = typedPrefixLength
+            inkStart = typedPrefixLength
+            inkEnd = typedPrefixLength
+            inkProgress.snapTo(1f)
+            if (displayText.isNotEmpty()) {
+                rollProgress.snapTo(0f)
+                rollProgress.animateTo(
+                    1f,
+                    tween(SUGGESTION_MICRO_ROLL_MS, easing = SuggestionMotionEasing)
+                )
+            } else {
+                rollProgress.snapTo(1f)
+            }
+        } else if (typedPrefixLength != settledPrefixLen) {
+            val prev = settledPrefixLen
+            settledPrefixLen = typedPrefixLength
+            if (typedPrefixLength > prev && displayText.isNotEmpty()) {
+                inkStart = prev
+                inkEnd = typedPrefixLength
+                inkProgress.snapTo(0f)
+                inkProgress.animateTo(
+                    1f,
+                    tween(SUGGESTION_INK_FILL_MS, easing = SuggestionMotionEasing)
+                )
+            } else {
+                inkStart = typedPrefixLength
+                inkEnd = typedPrefixLength
+                inkProgress.snapTo(1f)
+            }
+        }
+    }
+
+    val wordJustChanged = displayText != settledWord && displayText.isNotEmpty()
+    val effectiveRoll = if (wordJustChanged) 0f else rollProgress.value
+    val prefixJustAdvanced = displayText == settledWord && typedPrefixLength > settledPrefixLen
+    val effectiveInk = if (prefixJustAdvanced) 0f else inkProgress.value
+    val effectiveInkStart = if (prefixJustAdvanced) settledPrefixLen else inkStart
+    val effectiveInkEnd = if (prefixJustAdvanced) typedPrefixLength else inkEnd
+
     Box(
         modifier = textButtonModifier
             .weight(1.0f)
             .fillMaxHeight()
+            .clipToBounds()
             .combinedClickable(
                 enabled = word != null,
                 onClick = onClick,
@@ -367,11 +500,43 @@ fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean,
                 val modifier = Modifier
                     .align(Center)
                     .padding(2.dp)
+                    .graphicsLayer {
+                        translationY = (1f - effectiveRoll) * SuggestionMicroRollOffset.toPx()
+                        alpha = effectiveRoll
+                    }
                     .testTag("SuggestionItemText")
-                if(isVerbatim) {
-                    AutoFitText('"' + word + '"', style = textStyle.copy(fontStyle = FontStyle.Italic), modifier = modifier)
+                if (isVerbatim) {
+                    AutoFitText(
+                        displayText,
+                        style = textStyle.copy(fontStyle = FontStyle.Italic),
+                        modifier = modifier
+                    )
+                } else if (isCenterSlot && !isEmoji &&
+                    (typedPrefixLength in 1 until displayText.length || effectiveInk < 1f)
+                ) {
+                    val tailColor = color.copy(alpha = color.alpha * 0.48f)
+                    val annotated = buildAnnotatedString {
+                        append(displayText)
+                        val fillFrom = effectiveInkStart.coerceIn(0, displayText.length)
+                        val fillTo = effectiveInkEnd.coerceIn(fillFrom, typedPrefixLength.coerceAtMost(displayText.length))
+                        if (fillTo > fillFrom && effectiveInk < 1f) {
+                            addStyle(
+                                SpanStyle(color = lerp(tailColor, color, effectiveInk)),
+                                fillFrom,
+                                fillTo
+                            )
+                        }
+                        if (typedPrefixLength in 1 until displayText.length) {
+                            addStyle(
+                                SpanStyle(color = tailColor),
+                                typedPrefixLength,
+                                displayText.length
+                            )
+                        }
+                    }
+                    AutoFitText(annotated, style = textStyle, modifier = modifier)
                 } else {
-                    AutoFitText(word, style = textStyle, modifier = modifier)
+                    AutoFitText(displayText, style = textStyle, modifier = modifier)
                 }
             }
         }
@@ -483,66 +648,101 @@ fun makeSuggestionLayout(words: SuggestedWords, blacklist: SuggestionBlacklist?,
     )
 }
 
+internal data class SuggestionSlots(
+    val left: SuggestedWordInfo?,
+    val center: SuggestedWordInfo?,
+    val right: SuggestedWordInfo?,
+    val isSingleSlot: Boolean,
+)
+
+internal fun resolveSuggestionSlots(layout: SuggestionLayout): SuggestionSlots {
+    if (layout.isGestureBatch) {
+        return SuggestionSlots(
+            left = null,
+            center = layout.presentableSuggestions.firstOrNull(),
+            right = null,
+            isSingleSlot = true
+        )
+    }
+
+    if (layout.autocorrectMatch != null) {
+        var supplementalIndex = 0
+        val left = if (layout.emojiMatches.isEmpty()) {
+            layout.sortedMatches.getOrNull(supplementalIndex++)
+        } else {
+            layout.emojiMatches[0]
+        }
+        val right = if (layout.verbatimWord != null &&
+            layout.verbatimWord.mWord != layout.autocorrectMatch.mWord
+        ) {
+            layout.verbatimWord
+        } else {
+            layout.sortedMatches.getOrNull(supplementalIndex)
+        }
+        return SuggestionSlots(
+            left = left,
+            center = layout.autocorrectMatch,
+            right = right,
+            isSingleSlot = false
+        )
+    }
+
+    var supplementalIndex = 1
+    val left = if (layout.emojiMatches.isEmpty()) {
+        layout.sortedMatches.getOrNull(supplementalIndex++)
+    } else {
+        layout.emojiMatches[0]
+    }
+    val center = layout.sortedMatches.getOrNull(0) ?: layout.presentableSuggestions.firstOrNull()
+    val right = layout.sortedMatches.getOrNull(supplementalIndex)
+    return SuggestionSlots(
+        left = left,
+        center = center,
+        right = right,
+        isSingleSlot = false
+    )
+}
+
 @Composable
-fun RowScope.SuggestionItems(words: SuggestedWords, onClick: (i: Int) -> Unit, onLongClick: (i: Int) -> Unit) {
-    val layout = makeSuggestionLayout(
+fun RowScope.SuggestionItems(
+    words: SuggestedWords,
+    onClick: (i: Int) -> Unit,
+    onLongClick: (i: Int) -> Unit,
+    precomputedLayout: SuggestionLayout? = null,
+) {
+    val layout = precomputedLayout ?: makeSuggestionLayout(
         words = words,
         blacklist = null,
         swipeTailRemovePrimarySuggestion = useDataStoreValue(DisplayTop4Setting)
     )
+    val slots = remember(layout) { resolveSuggestionSlots(layout) }
+    val typedWord = words.getTypedWordInfoOrNull()?.mWord
 
-    val suggestionItem = @Composable { suggestion: SuggestedWordInfo? ->
-        if(suggestion != null) {
-            val idx = words.indexOf(suggestion)
-            SuggestionItem(
-                words,
-                idx,
-                isPrimary = idx == SuggestedWords.INDEX_OF_AUTO_CORRECTION,
-                forcePrimary = suggestion == layout.swipePrimaryElement,
-                onClick = { onClick(idx) },
-                onLongClick = { onLongClick(idx) },
-                isEmoji = suggestion in layout.emojiMatches
-            )
-        } else {
-            Spacer(Modifier.weight(1.0f))
-        }
+    val renderSlot = @Composable { suggestion: SuggestedWordInfo?, isCenterSlot: Boolean ->
+        val idx = if (suggestion != null) words.indexOf(suggestion) else -1
+        SuggestionItem(
+            words = words,
+            idx = idx,
+            isPrimary = idx == SuggestedWords.INDEX_OF_AUTO_CORRECTION,
+            forcePrimary = suggestion != null && suggestion == layout.swipePrimaryElement,
+            onClick = { if (idx >= 0) onClick(idx) },
+            onLongClick = { if (idx >= 0) onLongClick(idx) },
+            isEmoji = suggestion != null && suggestion in layout.emojiMatches,
+            isCenterSlot = isCenterSlot,
+            typedWord = typedWord,
+        )
     }
 
-    when {
-        layout.isGestureBatch ||
-                (layout.emojiMatches.isEmpty() && layout.presentableSuggestions.size <= 1) ->
-            suggestionItem(layout.presentableSuggestions.firstOrNull())
-
-        layout.autocorrectMatch != null -> {
-            var supplementalSuggestionIndex = 0
-            if(layout.emojiMatches.isEmpty()) {
-                suggestionItem(layout.sortedMatches.getOrNull(supplementalSuggestionIndex++))
-            } else {
-                suggestionItem(layout.emojiMatches[0])
-            }
-            SuggestionSeparator()
-            suggestionItem(layout.autocorrectMatch)
-            SuggestionSeparator()
-
-            if(layout.verbatimWord != null && layout.verbatimWord.mWord != layout.autocorrectMatch.mWord) {
-                suggestionItem(layout.verbatimWord)
-            } else {
-                suggestionItem(layout.sortedMatches.getOrNull(supplementalSuggestionIndex))
-            }
-        }
-
-        else -> {
-            var supplementalSuggestionIndex = 1
-            if(layout.emojiMatches.isEmpty()) {
-                suggestionItem(layout.sortedMatches.getOrNull(supplementalSuggestionIndex++))
-            } else {
-                suggestionItem(layout.emojiMatches[0])
-            }
-            SuggestionSeparator()
-            suggestionItem(layout.sortedMatches.getOrNull(0))
-            SuggestionSeparator()
-            suggestionItem(layout.sortedMatches.getOrNull(supplementalSuggestionIndex))
-        }
+    if (slots.isSingleSlot) {
+        renderSlot(slots.center, true)
+    } else {
+        // Keep three stable positional slots across all typing states so per-slot
+        // micro-roll and prefix ink-fill never reset when autocorrect toggles on/off.
+        renderSlot(slots.left, false)
+        SuggestionSeparator()
+        renderSlot(slots.center, true)
+        SuggestionSeparator()
+        renderSlot(slots.right, false)
     }
 }
 
@@ -550,14 +750,24 @@ fun RowScope.SuggestionItems(words: SuggestedWords, onClick: (i: Int) -> Unit, o
 @Composable
 fun LazyItemScope.ActionItem(idx: Int, action: Action, onSelect: (Action) -> Unit, onLongSelect: (Action) -> Unit) {
     val width = 56.dp
+    val isActiveToggle = action == IncognitoAction && IncognitoMode.enabled.value
 
-    val modifier = Modifier
+    val contentCol = if (isActiveToggle) {
+        LocalKeyboardScheme.current.onPrimaryContainer
+    } else {
+        LocalKeyboardScheme.current.onBackground
+    }
+    val activeBgCol = LocalKeyboardScheme.current.primaryContainer
+    val activeRadius = with(LocalDensity.current) { 16.dp.toPx() }
+
+    Box(modifier = Modifier
         .width(width)
         .fillMaxHeight()
-
-    val contentCol = LocalKeyboardScheme.current.onBackground
-
-    Box(modifier = modifier
+        .drawBehind {
+            if (isActiveToggle) {
+                drawCircle(color = activeBgCol, radius = activeRadius, style = Fill)
+            }
+        }
         .clip(CircleShape)
         .combinedClickable(
             onLongClick = action.altPressImpl?.let { { onLongSelect(action) } },
@@ -836,10 +1046,37 @@ fun ActionBar(
     loading: Boolean = false,
     /** False until something is typed in the editor: the tool row shows instead of suggestions. */
     editorHasText: Boolean = false,
+    /** True when the editor has a non-empty text selection: surfaces tools automatically. */
+    hasTextSelection: Boolean = false,
     /** Changes on a new input session so the strip snaps to its mode without animating. */
     editorSession: Int = 0,
 ) {
     val view = LocalView.current
+    val displayTop4 = if (!LocalInspectionMode.current) {
+        useDataStoreValue(DisplayTop4Setting)
+    } else {
+        DisplayTop4Setting.default
+    }
+    val suggestionLayout = remember(words, displayTop4) {
+        if (words == null || words.isEmpty) {
+            null
+        } else {
+            makeSuggestionLayout(words, null, displayTop4)
+        }
+    }
+    val hasVisibleSuggestions = suggestionLayout != null &&
+        (suggestionLayout.presentableSuggestions.isNotEmpty() || suggestionLayout.emojiMatches.isNotEmpty())
+    var emptySuggestionsSettled by remember(editorSession) {
+        mutableStateOf(!hasVisibleSuggestions)
+    }
+    LaunchedEffect(hasVisibleSuggestions, editorSession) {
+        if (hasVisibleSuggestions) {
+            emptySuggestionsSettled = false
+        } else {
+            delay(EMPTY_SUGGESTIONS_SETTLE_MS)
+            emptySuggestionsSettled = true
+        }
+    }
 
     Column(Modifier
         .height(if(needToUseExpandableSuggestionUi) 0.dp else ActionBarHeight)
@@ -860,14 +1097,17 @@ fun ActionBar(
                     && importantNotice == null
                     && !loading
                     && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && inlineSuggestions.isNotEmpty())
+                val canShowSuggestions = editorHasText && !hasTextSelection && hasVisibleSuggestions
 
-                // Keep the toggle pinned even when the editor is empty so the strip does not
-                // shift when the last character is deleted. Enabled when text exists or when
-                // QuickClip pills are covering the strip (tapping dismisses QuickClip to tools).
-                ExpandActionsButton(isActionsExpanded, enabled = editorHasText || quickClipVisible) {
+                // Keep the toggle pinned even when tools are forced so the strip does not shift.
+                // Enabled whenever suggestions can be toggled or QuickClip pills can be dismissed.
+                ExpandActionsButton(
+                    isActionsOpen = isActionsExpanded && canShowSuggestions,
+                    enabled = canShowSuggestions || quickClipVisible
+                ) {
                     if (quickClipVisible) {
                         onQuickClipDismiss()
-                        if (editorHasText && !isActionsExpanded) {
+                        if (canShowSuggestions && !isActionsExpanded) {
                             toggleActionsExpanded()
                         }
                     } else {
@@ -905,7 +1145,14 @@ fun ActionBar(
                         QuickClipView(quickClipState, onQuickClipItemUsed)
                     }
                 } else {
-                    val mode = if (!editorHasText || isActionsExpanded) {
+                    val mode = if (shouldShowToolsMode(
+                            editorHasText = editorHasText,
+                            hasTextSelection = hasTextSelection,
+                            isActionsExpanded = isActionsExpanded,
+                            hasVisibleSuggestions = hasVisibleSuggestions,
+                            emptySuggestionsSettled = emptySuggestionsSettled
+                        )
+                    ) {
                         ActionBarMode.Tools
                     } else {
                         ActionBarMode.Suggestions
@@ -948,7 +1195,9 @@ fun ActionBar(
                                                         suggestionStripListener.requestForgetWord(
                                                             words.getInfo(it)
                                                         )
-                                                    })
+                                                    },
+                                                    precomputedLayout = suggestionLayout
+                                                )
                                             }
                                         } else {
                                             Spacer(Modifier.fillMaxSize())
@@ -957,6 +1206,34 @@ fun ActionBar(
                                 }
                             }
                         }
+                    }
+                }
+
+                if (IncognitoMode.enabled.value && inlineSuggestions.isEmpty()) {
+                    val badgeBg = LocalKeyboardScheme.current.primaryContainer
+                    val badgeFg = LocalKeyboardScheme.current.onPrimaryContainer
+                    val badgeRadius = with(LocalDensity.current) { 14.dp.toPx() }
+                    IconButton(
+                        onClick = {
+                            IncognitoMode.setEnabled(false)
+                            keyboardManagerForAction?.performHapticAndAudioFeedback(
+                                Constants.CODE_TAB,
+                                view
+                            )
+                        },
+                        modifier = Modifier
+                            .width(36.dp)
+                            .fillMaxHeight()
+                            .drawBehind {
+                                drawCircle(color = badgeBg, radius = badgeRadius, style = Fill)
+                            }
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.incognito),
+                            contentDescription = stringResource(R.string.action_incognito_active_talkback),
+                            tint = badgeFg,
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                 }
 

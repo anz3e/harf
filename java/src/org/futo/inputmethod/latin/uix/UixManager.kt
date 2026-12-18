@@ -124,6 +124,7 @@ import org.futo.inputmethod.latin.suggestions.SuggestionStripViewListener
 import org.futo.inputmethod.latin.uix.actions.ActionEditor
 import org.futo.inputmethod.latin.uix.actions.ActionRegistry
 import org.futo.inputmethod.latin.uix.actions.AllActions
+import org.futo.inputmethod.latin.uix.actions.IncognitoMode
 import org.futo.inputmethod.latin.uix.actions.BugViewerAction
 import org.futo.inputmethod.latin.uix.actions.BugViewerState
 import org.futo.inputmethod.latin.uix.actions.KeyboardModeAction
@@ -602,24 +603,32 @@ class UixManager(private val latinIME: LatinIME) {
      * of two separate bars. This is derived from the editor contents, not key events.
      */
     private val editorHasText = mutableStateOf(false)
+    private val hasTextSelection = mutableStateOf(false)
     private val inputSession = mutableIntStateOf(0)
 
-    private fun setEditorHasText(hasText: Boolean) {
+    private fun setEditorState(hasText: Boolean, hasSelection: Boolean) {
         editorHasText.value = hasText
+        hasTextSelection.value = hasSelection
         if (!hasText) {
             isActionsExpanded.value = false
         }
     }
 
-    fun updateEditorHasText(hasText: Boolean) {
-        setEditorHasText(hasText)
+    fun updateEditorHasText(hasText: Boolean, hasSelection: Boolean = false) {
+        setEditorState(hasText, hasSelection)
+    }
+
+    fun onEnterPressed() {
+        if (editorHasText.value) {
+            isActionsExpanded.value = true
+        }
     }
 
     /**
-     * Recomputes [editorHasText] from the editor's actual content. When the framework reports
-     * a non-empty selection or a cursor after the start of the text, that already proves the
-     * editor is non-empty; otherwise read the content around the cursor. This also covers
-     * prefilled fields with the cursor at position 0 and composing text.
+     * Recomputes [editorHasText] and [hasTextSelection] from the editor's actual content. When
+     * the framework reports a non-empty selection or a cursor after the start of the text, that
+     * already proves the editor is non-empty; otherwise read the content around the cursor. This
+     * also covers prefilled fields with the cursor at position 0 and composing text.
      */
     fun refreshEditorHasText(
         selectionStart: Int = -1,
@@ -627,42 +636,44 @@ class UixManager(private val latinIME: LatinIME) {
         composingStart: Int = -1,
         composingEnd: Int = -1
     ) {
+        val hasSelectionInfo = selectionStart >= 0 && selectionEnd >= 0
+        val activeSelection = hasSelectionInfo && selectionStart != selectionEnd
+
         if (composingStart >= 0 && composingEnd > composingStart) {
-            setEditorHasText(true)
+            setEditorState(hasText = true, hasSelection = activeSelection)
             return
         }
 
-        val hasSelectionInfo = selectionStart >= 0 && selectionEnd >= 0
-        if (hasSelectionInfo && (selectionStart != selectionEnd || selectionStart > 0)) {
-            setEditorHasText(true)
+        if (hasSelectionInfo && (activeSelection || selectionStart > 0)) {
+            setEditorState(hasText = true, hasSelection = activeSelection)
             return
         }
 
         val ic = latinIME.currentInputConnection
         if (ic == null) {
-            setEditorHasText(false)
+            setEditorState(hasText = false, hasSelection = false)
             return
         }
 
         if (hasSelectionInfo) {
             // Collapsed selection at 0: only text after the cursor can be present.
             val after = ic.getTextAfterCursor(1, 0)
-            setEditorHasText(!after.isNullOrEmpty())
+            setEditorState(hasText = !after.isNullOrEmpty(), hasSelection = false)
             return
         }
 
+        val selected = !ic.getSelectedText(0).isNullOrEmpty()
+        if (selected) {
+            setEditorState(hasText = true, hasSelection = true)
+            return
+        }
         val before = ic.getTextBeforeCursor(1, 0)
         if (!before.isNullOrEmpty()) {
-            setEditorHasText(true)
+            setEditorState(hasText = true, hasSelection = false)
             return
         }
         val after = ic.getTextAfterCursor(1, 0)
-        if (!after.isNullOrEmpty()) {
-            setEditorHasText(true)
-            return
-        }
-        val selected = ic.getSelectedText(0)
-        setEditorHasText(!selected.isNullOrEmpty())
+        setEditorState(hasText = !after.isNullOrEmpty(), hasSelection = false)
     }
 
     private fun restartEditorSession() {
@@ -823,7 +834,7 @@ class UixManager(private val latinIME: LatinIME) {
                     isActionsExpanded = isActionsExpanded.value,
                     toggleActionsExpanded = { toggleActionsExpanded() },
                     quickClipState = run {
-                        if(!inlineStuffHiddenByTyping.value) quickClipState.value.filterIfDismissed()
+                        if(!inlineStuffHiddenByTyping.value && !IncognitoMode.enabled.value) quickClipState.value.filterIfDismissed()
                             else null
                     },
                     onQuickClipDismiss = {
@@ -839,6 +850,7 @@ class UixManager(private val latinIME: LatinIME) {
                     needToUseExpandableSuggestionUi = needToUseExpandableSuggestionUi,
                     loading = latinIME.imeManager.isImeLoading(),
                     editorHasText = editorHasText.value,
+                    hasTextSelection = hasTextSelection.value,
                     editorSession = inputSession.intValue
                 )
             }
@@ -1744,6 +1756,7 @@ class UixManager(private val latinIME: LatinIME) {
         languageSwitcherDialog?.dismiss()
         isShowingActionEditor.value = false
         isActionsExpanded.value = false
+        hasTextSelection.value = false
         resizers.hideResizer()
         inlineSuggestions.value = emptyList()
         floatingPreeditText.value = ""

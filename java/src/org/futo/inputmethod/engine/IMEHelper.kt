@@ -60,8 +60,12 @@ class IMEHelper(
         latinIME.uixManager.onInputEvent(textEmpty, textChanged)
     }
 
-    public fun updateEditorHasText(hasText: Boolean) {
-        latinIME.uixManager.updateEditorHasText(hasText)
+    public fun updateEditorHasText(hasText: Boolean, hasSelection: Boolean = false) {
+        latinIME.uixManager.updateEditorHasText(hasText, hasSelection)
+    }
+
+    public fun onEnterPressed() {
+        latinIME.uixManager.onEnterPressed()
     }
 
     public fun getCodepointCoordinates(codePoints: IntArray): IntArray {

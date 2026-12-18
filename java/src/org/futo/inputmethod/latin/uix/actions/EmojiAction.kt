@@ -113,7 +113,11 @@ import org.futo.inputmethod.latin.uix.LocalManager
 import org.futo.inputmethod.latin.uix.PersistentActionState
 import org.futo.inputmethod.latin.uix.SettingsKey
 import org.futo.inputmethod.latin.uix.actions.emoji.EmojiItem
+import org.futo.inputmethod.latin.uix.actions.emoji.EmojiPanelTab
 import org.futo.inputmethod.latin.uix.actions.emoji.EmojiView
+import org.futo.inputmethod.latin.uix.actions.emoji.KaomojiItems
+import org.futo.inputmethod.latin.uix.actions.emoji.SymbolItems
+import org.futo.inputmethod.latin.uix.actions.emoji.TextGlyphGrid
 import org.futo.inputmethod.latin.uix.settings.useDataStore
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
 import org.futo.inputmethod.latin.uix.theme.LocalCompatEmojiFamily
@@ -1169,6 +1173,7 @@ val EmojiAction = Action(
         object : ActionWindow() {
             private val searchText = mutableStateOf("")
             private val searching = mutableStateOf(false)
+            private val activeTab = mutableStateOf(EmojiPanelTab.Emoji)
 
             @Composable
             override fun windowName(): String {
@@ -1178,30 +1183,69 @@ val EmojiAction = Action(
             @Composable
             override fun WindowContents(keyboardShown: Boolean) {
                 val view = LocalView.current
-                PersistentEmojiState.emojis.value?.let { emojis ->
-                    EmojiGrid(onClick = {
-                        if(it.category == "ASCII") {
-                            manager.typeTextSurroundedByWhitespace(it.emoji)
-                        } else {
-                            manager.typeText(it.emoji)
+                val onExit = {
+                    manager.closeActionWindow()
+                    manager.performHapticAndAudioFeedback(Constants.CODE_SWITCH_ALPHA_SYMBOL, view)
+                }
+                val onBackspace: (Boolean) -> Unit = { isRepeated ->
+                    manager.backspace(1)
+                    if (!isRepeated) {
+                        manager.performHapticAndAudioFeedback(Constants.CODE_DELETE, view)
+                    }
+                }
+
+                when (activeTab.value) {
+                    EmojiPanelTab.Emoji -> {
+                        PersistentEmojiState.emojis.value?.let { emojis ->
+                            EmojiGrid(onClick = {
+                                if(it.category == "ASCII") {
+                                    manager.typeTextSurroundedByWhitespace(it.emoji)
+                                } else {
+                                    manager.typeText(it.emoji)
+                                }
+                                if (!IncognitoMode.isEnabled()) {
+                                    manager.getLifecycleScope().launch {
+                                        manager.getContext().useEmoji(it.emoji)
+                                    }
+                                }
+                                manager.performHapticAndAudioFeedback(Constants.CODE_EMOJI, view)
+                            }, onExit = onExit, onSpace = {
+                                manager.sendCodePointEvent(Constants.CODE_SPACE)
+                                manager.performHapticAndAudioFeedback(Constants.CODE_SPACE, view)
+                            }, onBackspace = onBackspace, emojis = emojis, keyboardShown = keyboardShown, emojiMap = PersistentEmojiState.emojiMap,
+                                isSearching = searching.value, searchFilter = searchText.value)
                         }
-                        manager.getLifecycleScope().launch {
-                            manager.getContext().useEmoji(it.emoji)
-                        }
-                        manager.performHapticAndAudioFeedback(Constants.CODE_EMOJI, view)
-                    }, onExit = {
-                        manager.closeActionWindow()
-                        manager.performHapticAndAudioFeedback(Constants.CODE_SWITCH_ALPHA_SYMBOL, view)
-                    }, onSpace = {
-                        manager.sendCodePointEvent(Constants.CODE_SPACE)
-                        manager.performHapticAndAudioFeedback(Constants.CODE_SPACE, view)
-                    }, onBackspace = { isRepeated ->
-                        manager.backspace(1)
-                        if(!isRepeated) {
-                            manager.performHapticAndAudioFeedback(Constants.CODE_DELETE, view)
-                        }
-                    }, emojis = emojis, keyboardShown = keyboardShown, emojiMap = PersistentEmojiState.emojiMap,
-                        isSearching = searching.value, searchFilter = searchText.value)
+                    }
+                    EmojiPanelTab.Kaomoji -> {
+                        TextGlyphGrid(
+                            items = KaomojiItems,
+                            columns = 3,
+                            onSelect = {
+                                manager.typeText(it.value)
+                                manager.performHapticAndAudioFeedback(Constants.CODE_EMOJI, view)
+                            },
+                            leadingNav = if (!keyboardShown) ({ LettersKey(onExit) }) else null,
+                            trailingNav = if (!keyboardShown) ({ BackspaceKey(onBackspace) }) else null,
+                            isSearching = searching.value,
+                            searchFilter = searchText.value,
+                            showBottomBar = !searching.value,
+                        )
+                    }
+                    EmojiPanelTab.Symbols -> {
+                        TextGlyphGrid(
+                            items = SymbolItems,
+                            columns = 6,
+                            onSelect = {
+                                manager.typeText(it.value)
+                                manager.performHapticAndAudioFeedback(Constants.CODE_EMOJI, view)
+                            },
+                            leadingNav = if (!keyboardShown) ({ LettersKey(onExit) }) else null,
+                            trailingNav = if (!keyboardShown) ({ BackspaceKey(onBackspace) }) else null,
+                            isSearching = searching.value,
+                            searchFilter = searchText.value,
+                            showBottomBar = !searching.value,
+                        )
+                    }
                 }
             }
 
@@ -1214,46 +1258,61 @@ val EmojiAction = Action(
                         ActionHeaderSearch(searchText, Modifier.weight(1.0f))
                     }
                 } else {
-                    super.WindowTitleBar(rowScope)
-                    Surface(
-                        color = LocalKeyboardScheme.current.keyboardContainer,
-                        contentColor = LocalKeyboardScheme.current.onKeyboardContainer,
-                        shape = RoundedCornerShape(24.dp),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .padding(2.dp)
-                            .width(128.dp),
-                        onClick = { searching.value = true }
-                    ) {
-                        Box(modifier = Modifier.padding(8.dp), contentAlignment = Alignment.CenterStart) {
-                            Row {
-                                Icon(Icons.Default.Search, contentDescription = null)
-                                Text(
-                                    stringResource(R.string.action_emoji_search_for_emojis), style = Typography.SmallMl, modifier = Modifier
-                                        .alpha(0.75f)
-                                        .align(Alignment.CenterVertically))
+                    with(rowScope) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1.0f)
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            EmojiPanelTab.entries.forEach { tab ->
+                                val selected = activeTab.value == tab
+                                Surface(
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                    else LocalKeyboardScheme.current.keyboardContainer,
+                                    contentColor = if (selected) MaterialTheme.colorScheme.onPrimary
+                                    else LocalKeyboardScheme.current.onKeyboardContainer,
+                                    shape = RoundedCornerShape(16.dp),
+                                    onClick = { activeTab.value = tab }
+                                ) {
+                                    Text(
+                                        text = tab.label,
+                                        style = Typography.SmallMl,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
                             }
                         }
                     }
 
-                    IconButton(onClick = {
-                        manager.requestDialog(
-                            resources.getString(R.string.action_emoji_clear_recent_emojis_question),
-                            listOf(
-                                DialogRequestItem(resources.getString(R.string.action_emoji_clear_recent_emojis_cancel)) {},
-                                DialogRequestItem(resources.getString(R.string.action_emoji_clear_recent_emojis_clear)) {
-                                    runBlocking {
-                                        manager.getContext().resetRecentEmojis()
-                                    }
-                                    manager.closeActionWindow()
-                                },
-                            ),
-                            {}
+                    IconButton(onClick = { searching.value = true }) {
+                        Icon(
+                            Icons.Default.Search,
+                            contentDescription = stringResource(R.string.action_emoji_search_for_emojis)
                         )
-                    }) {
-                        Icon(painterResource(id = R.drawable.close), contentDescription = stringResource(
-                            R.string.action_emoji_clear_recent_emojis_content_description
-                        ))
+                    }
+
+                    if (activeTab.value == EmojiPanelTab.Emoji) {
+                        IconButton(onClick = {
+                            manager.requestDialog(
+                                resources.getString(R.string.action_emoji_clear_recent_emojis_question),
+                                listOf(
+                                    DialogRequestItem(resources.getString(R.string.action_emoji_clear_recent_emojis_cancel)) {},
+                                    DialogRequestItem(resources.getString(R.string.action_emoji_clear_recent_emojis_clear)) {
+                                        runBlocking {
+                                            manager.getContext().resetRecentEmojis()
+                                        }
+                                        manager.closeActionWindow()
+                                    },
+                                ),
+                                {}
+                            )
+                        }) {
+                            Icon(painterResource(id = R.drawable.close), contentDescription = stringResource(
+                                R.string.action_emoji_clear_recent_emojis_content_description
+                            ))
+                        }
                     }
 
                 }

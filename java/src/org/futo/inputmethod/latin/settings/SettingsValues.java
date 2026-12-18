@@ -31,6 +31,7 @@ import org.futo.inputmethod.latin.InputAttributes;
 import org.futo.inputmethod.latin.R;
 import org.futo.inputmethod.latin.Subtypes;
 import org.futo.inputmethod.latin.uix.actions.ActionRegistry;
+import org.futo.inputmethod.latin.uix.actions.IncognitoMode;
 import org.futo.inputmethod.latin.uix.actions.RegistryKt;
 import org.futo.inputmethod.latin.utils.AsyncResultHolder;
 import org.futo.inputmethod.latin.utils.ResourceUtils;
@@ -303,7 +304,7 @@ public class SettingsValues {
     }
 
     public boolean isPersonalizationEnabled() {
-        return mUsePersonalizedDicts;
+        return mUsePersonalizedDicts && !IncognitoMode.isEnabled();
     }
 
     public boolean isWordSeparator(final int code) {

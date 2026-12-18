@@ -4,6 +4,7 @@ import android.os.Build
 import android.os.Looper
 import android.util.Log
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -371,7 +372,13 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         }
 
         inputLogic.mConnection.send()
-        helper.updateEditorHasText(inputLogic.mConnection.hasText())
+        helper.updateEditorHasText(
+            inputLogic.mConnection.hasText(),
+            inputLogic.mConnection.hasSelection()
+        )
+        if (event.mCodePoint == Constants.CODE_ENTER || event.mKeyCode == KeyEvent.KEYCODE_ENTER) {
+            helper.onEnterPressed()
+        }
 
         val cursorAfter = inputLogic.mConnection.mExpectedSelStart
 
@@ -448,7 +455,10 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
                         helper.keyboardSwitcher,
                         swipeDistinct
                     )
-                    helper.updateEditorHasText(inputLogic.mConnection.hasText())
+                    helper.updateEditorHasText(
+                        inputLogic.mConnection.hasText(),
+                        inputLogic.mConnection.hasSelection()
+                    )
 
                     if(settings.current.mVibrateOn) {
                         helper.keyboardSwitcher.mainKeyboardView?.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY_RELEASE)
