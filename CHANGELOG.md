@@ -2,6 +2,14 @@
 
 All notable changes to Harf Keyboard are documented here.
 
+## [0.30] - 2026-12-18
+
+### Changed
+- **Tap-to-word-end second tap:** `InputLogic` now only snaps a tap to word end when jumping into a word from outside it (`shouldSnapTapToWordEnd`); tapping again when the cursor is already at the end of (or inside) that word places the cursor at the exact tap offset, matching SwiftKey.
+
+### Tests
+- Added `InputLogicTapSnapTest` covering first-tap word-end snapping vs second-tap/same-word exact cursor placement.
+
 ## [0.29] - 2026-12-18
 
 ### Fixed

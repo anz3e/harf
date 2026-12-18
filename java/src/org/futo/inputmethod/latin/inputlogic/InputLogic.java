@@ -561,9 +561,9 @@ public final class InputLogic {
             return false;
         }
 
-        // SwiftKey-style tap placement: a tap that lands strictly inside a word parks the cursor
-        // at the end of that word instead of mid-word. Only for collapsed jumps (a tap), never
-        // for single-step moves and never while we are composing or moving the cursor ourselves.
+        // SwiftKey-style tap placement: first tap strictly inside another word parks the cursor
+        // at that word's end; tapping again inside the same word (or when the cursor is already
+        // on that word) places the cursor at the exact tap offset.
         boolean cachesRefreshedAtSelection = false;
         if (mCursorMoveInFlight) {
             mCursorMoveInFlight = false;
@@ -571,11 +571,13 @@ public final class InputLogic {
                 && oldSelStart == oldSelEnd && newSelStart == newSelEnd
                 && Math.abs(newSelStart - oldSelStart) > 1) {
             // The text cache still reflects the old cursor position; refresh it at the tap so
-            // findWordEndFromTap checks the clicked word, not the previously edited one.
+            // findWordBoundsFromTap checks the clicked word, not the previously edited one.
             boolean refreshed = mConnection.resetCachesUponCursorMoveAndReturnSuccess(
                     newSelStart, newSelEnd, false /* shouldFinishComposition */);
-            final int wordEnd = findWordEndFromTap(newSelStart);
-            if (wordEnd > newSelStart) {
+            final int[] wordBounds = findWordBoundsFromTap(newSelStart);
+            if (wordBounds != null && shouldSnapTapToWordEnd(
+                    oldSelStart, newSelStart, wordBounds[0], wordBounds[1])) {
+                final int wordEnd = wordBounds[1];
                 // setSelection already reloads the cache for wordEnd, so the normal cursor-move
                 // path below can reuse it instead of reloading a third time.
                 refreshed = mConnection.setSelection(wordEnd, wordEnd);
@@ -2987,25 +2989,43 @@ public final class InputLogic {
     }
 
     /**
-     * If position is strictly inside a word (a word character on both sides), returns the offset
-     * of the first character after that word, otherwise returns position unchanged.
+     * If position is strictly inside a word (a word character on both sides), returns
+     * {@code [wordStart, wordEnd]}, otherwise returns {@code null}.
      */
-    private int findWordEndFromTap(final int position) {
-        final CharSequence before = mConnection.getTextBeforeCursor(1, 0);
+    @Nullable
+    private int[] findWordBoundsFromTap(final int position) {
+        final CharSequence before = mConnection.getTextBeforeCursor(48, 0);
         if (before == null || before.length() == 0
                 || !Character.isLetterOrDigit(before.charAt(before.length() - 1))) {
-            return position;
+            return null;
         }
         final CharSequence after = mConnection.getTextAfterCursor(48, 0);
         if (after == null || after.length() == 0
                 || !Character.isLetterOrDigit(after.charAt(0))) {
-            return position;
+            return null;
         }
-        int i = 0;
-        while (i < after.length() && Character.isLetterOrDigit(after.charAt(i))) {
-            i++;
+        int beforeLen = 0;
+        while (beforeLen < before.length()
+                && Character.isLetterOrDigit(before.charAt(before.length() - 1 - beforeLen))) {
+            beforeLen++;
         }
-        return i > 0 ? position + i : position;
+        int afterLen = 0;
+        while (afterLen < after.length() && Character.isLetterOrDigit(after.charAt(afterLen))) {
+            afterLen++;
+        }
+        return (beforeLen > 0 && afterLen > 0)
+                ? new int[] { position - beforeLen, position + afterLen }
+                : null;
+    }
+
+    static boolean shouldSnapTapToWordEnd(final int oldSelStart, final int newSelStart,
+            final int wordStart, final int wordEnd) {
+        if (wordEnd <= newSelStart || wordStart >= newSelStart) {
+            return false;
+        }
+        // Only snap when jumping into a word from outside it; if the cursor is already at the
+        // end of (or anywhere inside) this word, honor the exact tap offset.
+        return oldSelStart < wordStart || oldSelStart > wordEnd;
     }
 
     /**
