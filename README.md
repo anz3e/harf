@@ -3,11 +3,32 @@
 > **Unofficial modified fork of [FUTO Keyboard](https://github.com/futo-org/android-keyboard).**
 > Distributed free of charge for non-commercial use under the [FUTO Source First License 1.1](LICENSE.md) — not affiliated with FUTO Holdings or Microsoft.
 
-- **100% offline — no `INTERNET` permission, no telemetry, no cloud sync; no data ever leaves your device.**
-- **Built on the FUTO Keyboard engine** with SwiftKey-inspired layouts and gestures; supports all upstream FUTO languages.
-- **On-device typing-style learner** (Settings → Languages & Models → Learn from chat export) — trains predictions locally in memory from WhatsApp, Telegram, Discord, SwiftKey, or plain text exports without storing raw messages or requesting extra permissions.
+**100% offline — no `INTERNET` permission, no telemetry, no cloud sync; no data ever leaves your device.** Built on the FUTO Keyboard engine with SwiftKey-inspired layouts and gestures, while keeping all upstream FUTO languages available.
 
-See [`FORK.md`](FORK.md) for the full list of modifications, invariants, upstream sync flow, and release checklist. Agent notes: [`AGENTS.md`](AGENTS.md).
+## What Harf changes over stock FUTO Keyboard
+
+### Features
+- **On-device typing-style learner** (*Settings → Languages & Models → Learn from chat export*): guided, zero-permission offline importer for **WhatsApp** (`.txt`/`.zip`), **Telegram** (`result.json`), **Discord** (Data Package JSON/CSV & DiscordChatExporter), **SwiftKey** (`sync_words.json`), and plain text/Markdown. Parses in memory, strips URLs/emails/phones/numbers/contact names, filters to your own messages, and feeds words + bigrams directly into your local `UserHistoryDictionary`. Raw messages are never stored.
+- **Chronological multi-item QuickClip:** shows up to 4 recent copies from the last 3 minutes oldest-to-newest left-to-right; tapping a pill removes only that item so sequential copies paste back-to-back, with an automatic trailing space on clipboard paste.
+- **Compact layouts (`Harf QWERTY`, `Harf Urdu`, `Harf 123`, `Harf Symbols`):** SwiftKey-style QWERTY with digits/symbols on long press (hints enabled by default), 9-column symbol grid with right-hand numpad, and 4-row Pak Urdu phonetic layout.
+- **Bundled Urdu dictionary & Roman Urdu voice transliteration:** ships a 67k-word Urdu dictionary (Leipzig Corpora, CC BY 4.0) and converts Urdu-script Whisper voice dictation into Roman Urdu (with ASCII punctuation/digits and auto-capitalization) when `ur_Latn` is active.
+
+### UX & gestures
+- **Period flick key:** tap for `.` / `۔`, drag left for `!`, drag right for `?` / `؟` (routed through smart punctuation spacing), hold still for the punctuation tray.
+- **Single left-slot shortcut popups:** on `a` (Select All), `z` (Undo), `x` (Cut), `c` (Copy), `v` (Paste), and `y` (Redo), the action always sits alone in the single slot left of your resting finger while the default hint stays under your finger and everything else moves right — one consistent blind hold-and-slide-left gesture across all six keys.
+- **Non-cancelling popups & glide disarm:** long-press popups never cancel while your finger is down (releasing commits the nearest key), and opening a popup disarms glide typing so sliding in a popup never turns into a stray swipe word.
+- **Merged 40dp action/suggestion strip:** shows the tool row when the editor is empty, animated suggestions once text exists, and an inline toolbar toggle (`>` stays pinned, dims when empty, and dismisses QuickClip when paste pills are up).
+- **Tap-to-word-end & smart cursor stepping:** tapping strictly inside a word parks the cursor at the end of that word and refreshes suggestions; spacebar and backspace drag follow the direction of the text around the cursor (scanning past spaces/punctuation/digits) rather than the keyboard locale.
+
+### Bug fixes over stock FUTO
+- **Foldable keypress sound fix:** unified `config_default_sound_enabled` across screen-width form factors (preventing sound from flipping off when folding below `sw600dp`), fixed `keySoundVolumeSetting` silently persisting muted `0.0f` when opening Typing Settings, and bound `AudioManager` to `applicationContext`.
+- **No single-character autocorrection:** single base characters (including combining marks) are never autocorrected.
+- **Script-qualified dictionary lookup:** locales with explicit scripts (like `ur_Latn`) never fall back to a different script's dictionary (`main_ur`).
+- **Separator autocorrect fallback:** keeps an already-available autocorrection if a pending suggestion query times out on separator press.
+
+### Install & maintenance
+- Installs side-by-side with official FUTO Keyboard (`org.futo.inputmethod.latin.harf`).
+- See [`FORK.md`](FORK.md) for file-by-file changes, invariants, upstream sync (`tools/sync-upstream.sh`), and verification checklist. Agent notes: [`AGENTS.md`](AGENTS.md). Dictionary licenses: [`dictionaries/ATTRIBUTION.md`](dictionaries/ATTRIBUTION.md).
 
 ---
 
