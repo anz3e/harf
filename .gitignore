@@ -1,6 +1,7 @@
 # Gradle
 .externalNativeBuild/
 .gradle/
+.kotlin/
 .idea/
 LatinIME.iml
 build/
@@ -13,3 +14,5 @@ java/res/raw/mozc.data
 java/src/org/futo/inputmethod/keyboard/internal/KeyboardTextsTable.java
 
 atl/
+keystore/
+*.jks

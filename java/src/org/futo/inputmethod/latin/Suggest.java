@@ -197,15 +197,13 @@ public final class Suggest {
                 ? null : whitelistedWordInfo.mWord;
         final boolean resultsArePredictions = !wordComposer.isComposingWord();
 
-        // normal dictionary has "i" -> "I" shortcut but some experimental ones don't
-        final boolean consideredWordIsLongEnough = (consideredWord.length() > 1) ||
-                (consideredWord.equalsIgnoreCase("i") && locale.getLanguage().equals("en"));
+        final boolean consideredWordIsLongEnough = hasMoreThanOneCharacter(consideredWord);
 
-        // We allow auto-correction if whitelisting is not required or the word is whitelisted,
-        // or if the word had more than one char and was not suggested.
-        final boolean allowsToBeAutoCorrected =
-                (SHOULD_AUTO_CORRECT_USING_NON_WHITE_LISTED_SUGGESTION || whitelistedWord != null)
-                || (consideredWordIsLongEnough && (sourceDictionaryOfRemovedWord == null));
+        // We allow auto-correction only for words of more than one char, and only if whitelisting
+        // is not required or the word is whitelisted, or if it was not suggested.
+        final boolean allowsToBeAutoCorrected = consideredWordIsLongEnough
+                && ((SHOULD_AUTO_CORRECT_USING_NON_WHITE_LISTED_SUGGESTION || whitelistedWord != null)
+                || (sourceDictionaryOfRemovedWord == null));
         final boolean hasAutoCorrection;
         // If correction is not enabled, we never auto-correct. This is for example for when
         // the setting "Auto-correction" is "off": we still suggest, but we don't auto-correct.
@@ -309,6 +307,28 @@ public final class Suggest {
                 isTypedWordValid,
                 hasAutoCorrection /* willAutoCorrect */,
                 false /* isObsoleteSuggestions */, inputStyle, sequenceNumber);
+    }
+
+    /**
+     * Counts base characters by code point, attaching combining marks to their base. A single
+     * supplementary character or a base+combining sequence therefore counts as one character.
+     */
+    private static boolean hasMoreThanOneCharacter(final String word) {
+        int baseCharacterCount = 0;
+        for (int i = 0; i < word.length(); ) {
+            final int codePoint = word.codePointAt(i);
+            i += Character.charCount(codePoint);
+            final int type = Character.getType(codePoint);
+            if (type == Character.NON_SPACING_MARK
+                    || type == Character.COMBINING_SPACING_MARK
+                    || type == Character.ENCLOSING_MARK) {
+                continue;
+            }
+            if (++baseCharacterCount > 1) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Returns whether the provided codepoint should trigger an autocorrection

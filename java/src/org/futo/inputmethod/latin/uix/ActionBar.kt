@@ -6,7 +6,15 @@ import android.os.Build
 import android.util.Log
 import android.view.View
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -58,6 +66,7 @@ import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +76,7 @@ import androidx.compose.ui.Alignment.Companion.CenterVertically
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -77,6 +87,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -108,7 +119,6 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import org.futo.inputmethod.engine.ExpandableSuggestionBarConfiguration
 import org.futo.inputmethod.latin.DisplayTop4Setting
@@ -124,7 +134,6 @@ import org.futo.inputmethod.latin.uix.actions.FavoriteActions
 import org.futo.inputmethod.latin.uix.actions.MoreActionsAction
 import org.futo.inputmethod.latin.uix.actions.PinnedActions
 import org.futo.inputmethod.latin.uix.actions.toActionList
-import org.futo.inputmethod.latin.uix.settings.useDataStore
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
 import org.futo.inputmethod.latin.uix.theme.LocalCompatEmojiFamily
 import org.futo.inputmethod.latin.uix.theme.LocalCompatEmojiTypeface
@@ -179,15 +188,13 @@ val ActionBarScrollOffsetSetting = SettingsKey(
     0
 )
 
-val ActionBarExpanded = SettingsKey(
-    booleanPreferencesKey("actionExpanded"),
-    false
-)
-
-val OldStyleActionsBar = SettingsKey(
-    booleanPreferencesKey("oldActionBar"),
-    false
-)
+// Order matters: the transition direction slides a higher-ordinal mode in from the right.
+// Tools covers both the empty-editor tool row and expanded actions so emptying the editor
+// with actions open stays put instead of sliding ActionItems against itself.
+private enum class ActionBarMode {
+    Tools,
+    Suggestions
+}
 
 
 interface ImportantNotice {
@@ -700,7 +707,11 @@ fun ActionItems(onSelect: (Action) -> Unit, onLongSelect: (Action) -> Unit) {
 
 
 @Composable
-fun ExpandActionsButton(isActionsOpen: Boolean, onClick: () -> Unit) {
+fun ExpandActionsButton(
+    isActionsOpen: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
     val bgCol = LocalKeyboardScheme.current.keyboardContainer
     val fgCol = LocalKeyboardScheme.current.onKeyboardContainer
 
@@ -710,6 +721,7 @@ fun ExpandActionsButton(isActionsOpen: Boolean, onClick: () -> Unit) {
 
     IconButton(
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier
             .width(42.dp)
             .rotate(
@@ -728,7 +740,10 @@ fun ExpandActionsButton(isActionsOpen: Boolean, onClick: () -> Unit) {
                 )
             },
 
-        colors = IconButtonDefaults.iconButtonColors(contentColor = fgCol)
+        colors = IconButtonDefaults.iconButtonColors(
+            contentColor = fgCol,
+            disabledContentColor = fgCol.copy(alpha = fgCol.alpha * 0.38f)
+        )
     ) {
         Icon(
             painter = painterResource(id = R.drawable.chevron_right),
@@ -809,7 +824,7 @@ fun ActionSep(isExtra: Boolean = false) {
         .background(sepCol)) {}
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalAnimationApi::class)
 @Composable
 fun ActionBar(
     words: SuggestedWords?,
@@ -823,43 +838,22 @@ fun ActionBar(
     keyboardManagerForAction: KeyboardManagerForAction? = null,
     quickClipState: QuickClipState? = null,
     onQuickClipDismiss: () -> Unit = {},
+    onQuickClipItemUsed: (QuickClipState?) -> Unit = { onQuickClipDismiss() },
     needToUseExpandableSuggestionUi: Boolean = false,
     loading: Boolean = false,
+    /** False until something is typed in the editor: the tool row shows instead of suggestions. */
+    editorHasText: Boolean = false,
+    /** Changes on a new input session so the strip snaps to its mode without animating. */
+    editorSession: Int = 0,
 ) {
     val view = LocalView.current
-    val context = LocalContext.current
-
-    val oldActionBar = useDataStore(OldStyleActionsBar)
-
-    val useDoubleHeight = isActionsExpanded && oldActionBar.value == false
 
     Column(Modifier
-        .height(
-            ActionBarHeight * (if (useDoubleHeight) 2 else 1).let {
-                if(needToUseExpandableSuggestionUi) {
-                    it - 1
-                } else {
-                    it
-                }
-            }
-        )
+        .height(if(needToUseExpandableSuggestionUi) 0.dp else ActionBarHeight)
         .semantics {
             testTag = "ActionBar"
             testTagsAsResourceId = true
         }) {
-        if(isActionsExpanded && !oldActionBar.value) {
-            ActionSep()
-
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1.0f),
-                color = LocalKeyboardScheme.current.keyboardSurfaceDim//actionBarColor()
-            ) {
-                ActionItems(onActionActivated, onActionAltActivated)
-            }
-        }
-
         if(needToUseExpandableSuggestionUi) return@Column
         ActionSep()
 
@@ -869,8 +863,23 @@ fun ActionBar(
                 .weight(1.0f), color = actionBarColor()
         ) {
             Row(Modifier.safeKeyboardPadding()) {
-                ExpandActionsButton(isActionsExpanded) {
-                    toggleActionsExpanded()
+                val quickClipVisible = quickClipState != null
+                    && importantNotice == null
+                    && !loading
+                    && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && inlineSuggestions.isNotEmpty())
+
+                // Keep the toggle pinned even when the editor is empty so the strip does not
+                // shift when the last character is deleted. Enabled when text exists or when
+                // QuickClip pills are covering the strip (tapping dismisses QuickClip to tools).
+                ExpandActionsButton(isActionsExpanded, enabled = editorHasText || quickClipVisible) {
+                    if (quickClipVisible) {
+                        onQuickClipDismiss()
+                        if (editorHasText && !isActionsExpanded) {
+                            toggleActionsExpanded()
+                        }
+                    } else {
+                        toggleActionsExpanded()
+                    }
 
                     keyboardManagerForAction?.performHapticAndAudioFeedback(
                         Constants.CODE_TAB,
@@ -878,54 +887,88 @@ fun ActionBar(
                     )
                 }
 
-                if(oldActionBar.value && isActionsExpanded) {
-                    Box(modifier = Modifier
-                        .weight(1.0f)
-                        .fillMaxHeight()) {
-                        ActionItems(onActionActivated, onActionAltActivated)
+                val contentModifier = Modifier.weight(1.0f).fillMaxHeight()
+                if (importantNotice != null) {
+                    Box(contentModifier) {
+                        ImportantNoticeView(importantNotice)
+                    }
+                } else if (loading) {
+                    Row(contentModifier) {
+                        Spacer(Modifier.weight(1.0f))
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(32.dp).align(CenterVertically),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.weight(1.0f))
+                    }
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                    && inlineSuggestions.isNotEmpty()
+                ) {
+                    Row(contentModifier) {
+                        InlineSuggestions(inlineSuggestions)
+                    }
+                } else if (quickClipState != null) {
+                    Row(contentModifier) {
+                        QuickClipView(quickClipState, onQuickClipItemUsed)
                     }
                 } else {
-                    if (importantNotice != null) {
-                        ImportantNoticeView(importantNotice)
+                    val mode = if (!editorHasText || isActionsExpanded) {
+                        ActionBarMode.Tools
                     } else {
-                        if(loading) {
-                            Spacer(Modifier.weight(1.0f))
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(32.dp).align(CenterVertically),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.weight(1.0f))
-                        } else if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                            && inlineSuggestions.isNotEmpty()
-                        ) {
-                            InlineSuggestions(inlineSuggestions)
-                        } else if(quickClipState != null) {
-                            QuickClipView(quickClipState, onQuickClipDismiss)
-                        } else if (words != null) {
-                            SuggestionItems(
-                                words,
-                                onClick = {
-                                    suggestionStripListener.pickSuggestionManually(
-                                        words.getInfo(it)
-                                    )
-                                    keyboardManagerForAction?.performHapticAndAudioFeedback(
-                                        Constants.CODE_TAB,
-                                        view
-                                    )
-                                },
-                                onLongClick = {
-                                    suggestionStripListener.requestForgetWord(
-                                        words.getInfo(it)
-                                    )
-                                })
-                        } else {
-                            Spacer(modifier = Modifier.weight(1.0f))
-                        }
+                        ActionBarMode.Suggestions
+                    }
 
-                        if(inlineSuggestions.isEmpty()) {
-                            PinnedActionItems(onActionActivated, onActionAltActivated)
+                    Box(contentModifier.clipToBounds()) {
+                        key(editorSession) {
+                            AnimatedContent(
+                                targetState = mode,
+                                transitionSpec = {
+                                    val direction = if(targetState.ordinal > initialState.ordinal) 1 else -1
+                                    (slideInHorizontally(tween(180)) { width -> direction * width } +
+                                        fadeIn(tween(180)))
+                                        .togetherWith(
+                                            slideOutHorizontally(tween(180)) { width -> -direction * width } +
+                                                fadeOut(tween(180))
+                                        )
+                                },
+                                label = "ActionBarMode"
+                            ) { targetMode ->
+                                when(targetMode) {
+                                    ActionBarMode.Tools -> Box(Modifier.fillMaxSize()) {
+                                        ActionItems(onActionActivated, onActionAltActivated)
+                                    }
+                                    ActionBarMode.Suggestions -> {
+                                        if (words != null) {
+                                            Row(Modifier.fillMaxSize()) {
+                                                SuggestionItems(
+                                                    words,
+                                                    onClick = {
+                                                        suggestionStripListener.pickSuggestionManually(
+                                                            words.getInfo(it)
+                                                        )
+                                                        keyboardManagerForAction?.performHapticAndAudioFeedback(
+                                                            Constants.CODE_TAB,
+                                                            view
+                                                        )
+                                                    },
+                                                    onLongClick = {
+                                                        suggestionStripListener.requestForgetWord(
+                                                            words.getInfo(it)
+                                                        )
+                                                    })
+                                            }
+                                        } else {
+                                            Spacer(Modifier.fillMaxSize())
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
+                }
+
+                if (inlineSuggestions.isEmpty()) {
+                    PinnedActionItems(onActionActivated, onActionAltActivated)
                 }
             }
         }
@@ -1323,6 +1366,8 @@ fun BoxScope.ActionBarWithExpandableCandidates(
     keyboardOffset: MutableIntState? = null,
     keyboardHeight: Int = 1000,
     expandableSuggestionCfg: ExpandableSuggestionBarConfiguration,
+    onActionActivated: (Action) -> Unit = {},
+    onActionAltActivated: (Action) -> Unit = {},
 ) {
     val wordList = remember(words) {
         words?.mSuggestedWordInfoList?.toList()?.filter {
@@ -1414,7 +1459,20 @@ fun BoxScope.ActionBarWithExpandableCandidates(
                 .weight(1.0f), color = actionBarColor()
         ) {
             Row(Modifier.safeKeyboardPadding()) {
-                if (wordList.isNotEmpty()) {
+                if (isActionsExpanded) {
+                    val view = LocalView.current
+                    val manager = LocalManager.current
+                    ExpandActionsButton(true) {
+                        toggleActionsExpanded()
+                        manager.performHapticAndAudioFeedback(
+                            Constants.CODE_TAB,
+                            view
+                        )
+                    }
+                    Box(Modifier.weight(1.0f).fillMaxHeight().clipToBounds()) {
+                        ActionItems(onActionActivated, onActionAltActivated)
+                    }
+                } else {
                     InlineCandidates(
                         suggestionsExpansion,
                         keyboardHeight,
@@ -1610,6 +1668,7 @@ fun PreviewActionBarWithSuggestions(colorScheme: ThemeOption = DefaultDarkScheme
             inlineSuggestions = listOf(),
             isActionsExpanded = false,
             toggleActionsExpanded = { },
+            editorHasText = true,
         )
     }
 }
@@ -1745,6 +1804,7 @@ fun PreviewExpandedActionBar(colorScheme: ThemeOption = DefaultDarkScheme) {
             inlineSuggestions = listOf(),
             isActionsExpanded = true,
             toggleActionsExpanded = { },
+            editorHasText = true,
         )
     }
 }

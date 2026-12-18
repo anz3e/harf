@@ -608,21 +608,21 @@ public class InputLogicTests extends InputTestsBase {
 
     public void testManySingleQuotes() {
         final String WORD_TO_AUTOCORRECT = "i";
-        final String WORD_AUTOCORRECTED = "I";
         final String QUOTES = "''''''''''''''''''''";
         final String WORD_TO_TYPE = WORD_TO_AUTOCORRECT + QUOTES + " ";
-        final String EXPECTED_RESULT = WORD_AUTOCORRECTED + QUOTES + " ";
+        // Single-character words are not eligible for auto-correction, so "i" stays lowercase.
+        final String EXPECTED_RESULT = WORD_TO_TYPE;
         type(WORD_TO_TYPE);
-        assertEquals("auto-correct with many trailing single quotes", EXPECTED_RESULT,
+        assertEquals("no auto-correct with many trailing single quotes", EXPECTED_RESULT,
                 mEditText.getText().toString());
     }
 
     public void testManySingleQuotesOneByOne() {
         final String WORD_TO_AUTOCORRECT = "i";
-        final String WORD_AUTOCORRECTED = "I";
         final String QUOTES = "''''''''''''''''''''";
         final String WORD_TO_TYPE = WORD_TO_AUTOCORRECT + QUOTES + " ";
-        final String EXPECTED_RESULT = WORD_AUTOCORRECTED + QUOTES + " ";
+        // Single-character words are not eligible for auto-correction, so "i" stays lowercase.
+        final String EXPECTED_RESULT = WORD_TO_TYPE;
 
         for (int i = 0; i < WORD_TO_TYPE.length(); ++i) {
             type(WORD_TO_TYPE.substring(i, i+1));

@@ -17,14 +17,8 @@
 package org.futo.inputmethod.keyboard;
 
 public final class MoreKeysDetector extends KeyDetector {
-    private final float mSlideAllowance;
-    private final float mSlideAllowanceTop;
-
-    public MoreKeysDetector(float slideAllowance) {
+    public MoreKeysDetector() {
         super();
-        mSlideAllowance = slideAllowance;
-        // Top slide allowance is slightly longer (sqrt(2) times) than other edges.
-        mSlideAllowanceTop = (mSlideAllowance * 1.414f);
     }
 
     @Override
@@ -32,11 +26,9 @@ public final class MoreKeysDetector extends KeyDetector {
         return true;
     }
 
-    private int mExtraAllowance = 0;
-    public void setExtraAllowance(final int extraAllowance) {
-        mExtraAllowance = extraAllowance;
-    }
-
+    // Harf: the moreKeys popup never cancels while the finger is down. Whatever the
+    // position, the nearest popup key is selected, and release commits it. No allowance
+    // arithmetic: a far-away finger still resolves to a key instead of null.
     @Override
     public Key detectHitKey(final int x, final int y) {
         final Keyboard keyboard = getKeyboard();
@@ -47,7 +39,7 @@ public final class MoreKeysDetector extends KeyDetector {
         final int touchY = getTouchY(y);
 
         Key nearestKey = null;
-        float nearestDist = ((y < 0) ? mSlideAllowanceTop : mSlideAllowance) + mExtraAllowance;
+        float nearestDist = Float.MAX_VALUE;
         for (final Key key : keyboard.getSortedKeys()) {
             final float dist = key.distanceToEdge(touchX, touchY);
             if (dist < nearestDist) {

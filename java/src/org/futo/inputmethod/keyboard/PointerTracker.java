@@ -685,7 +685,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         // A gesture should start only from a non-modifier key. Note that the gesture detection is
         // disabled when the key is repeating.
         mIsDetectingGesture = (mKeyboard != null) && mKeyboard.mId.isAlphabetKeyboard()
-                && key != null && !key.isModifier();
+                && key != null && !key.isModifier() && !key.getHasFlick();
         if (mIsDetectingGesture) {
             mBatchInputArbiter.addDownEventPoint(x, y, eventTime,
                     sTypingTimeRecorder.getLastLetterTypingTime(), getActivePointerTrackerCount());
@@ -702,7 +702,24 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (isShowingMoreKeysPanel()) {
             mMoreKeysPanel.dismissMoreKeysPanel();
             mMoreKeysPanel = null;
+            // The popup owned this touch; it must not fall through into glide typing after
+            // being cancelled by a sideways or vertical slide.
+            stopGlideForPopup();
         }
+        // A popup that was cancelled by dragging off it must not fall through and commit
+        // a flick on the way up.
+        mIsFlickingKey = false;
+    }
+
+    // Kills glide typing for this touch without disabling the release commit: a long press must
+    // always still enter a character.
+    private void stopGlideForPopup() {
+        mIsDetectingGesture = false;
+        if (sInGesture) {
+            sInGesture = false;
+            sListener.onCancelBatchInput();
+        }
+        mBatchInputArbiter.onCancelBatchInput();
     }
 
     private boolean areTwoKeysCompatibleFollowingLayoutChange(final Key a, final Key b) {
@@ -1019,8 +1036,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
                 mCursorMoved = true;
                 mStartX += steps * pointerStep;
 
-                if(settingsValues.mIsRTL) steps = -steps;
-
+                // No mIsRTL flip here: InputLogic already picks the side from the text
+                // around the cursor, and doing both cancels out in Urdu.
                 sListener.onMoveDeletePointer(steps);
             }
 
@@ -1036,6 +1053,12 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             if(prevDirection != mFlickDirection) {
                 sDrawingProxy.onKeyReleased(oldKey, false);
                 sDrawingProxy.onKeyPressed(oldKey, true);
+            }
+
+            // Once a flick direction resolves the key is no longer a plain hold, so the
+            // pending long-press popup must not fire mid-drag.
+            if(prevDirection == null && mFlickDirection != null) {
+                sTimerProxy.cancelLongPressTimersOf(this);
             }
 
             mLastX = x;
@@ -1148,7 +1171,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             sListener.onUpWithPointerActive();
         }
 
-        if(mIsFlickingKey && currentKey != null) {
+        if(mIsFlickingKey && currentKey != null && !isShowingMoreKeysPanel()) {
             final Key flickedKey = currentKey.flick(x - mStartX, y - mStartY);
             detectAndSendKey(flickedKey, mKeyX, mKeyY, eventTime);
 
@@ -1271,6 +1294,9 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         final int translatedY = moreKeysPanel.translateY(mLastY);
         moreKeysPanel.onDownEvent(translatedX, translatedY, mPointerId, SystemClock.uptimeMillis());
         mMoreKeysPanel = moreKeysPanel;
+        // From here the long press owns the touch. Disarm glide detection so sliding out of
+        // the popup cannot be mistaken for a swipe word; releasing still commits a character.
+        stopGlideForPopup();
     }
 
     private void cancelKeyTracking() {

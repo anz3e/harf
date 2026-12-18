@@ -55,7 +55,6 @@ import org.futo.inputmethod.latin.uix.AndroidTextInput
 import org.futo.inputmethod.latin.uix.DebugOnly
 import org.futo.inputmethod.latin.uix.HiddenKeysSetting
 import org.futo.inputmethod.latin.uix.IMPORT_SETTINGS_REQUEST
-import org.futo.inputmethod.latin.uix.OldStyleActionsBar
 import org.futo.inputmethod.latin.uix.SettingsKey
 import org.futo.inputmethod.latin.uix.UixManagerInstanceForDebug
 import org.futo.inputmethod.latin.uix.actions.BugViewerAction
@@ -239,8 +238,6 @@ fun DeveloperScreen(navController: NavHostController = rememberNavController()) 
         )
 
         SettingToggleDataStore(title = "Dismissed migration notice", setting = dismissedMigrateUpdateNotice)
-
-        SettingToggleDataStore(title = "Old action bar", setting = OldStyleActionsBar)
 
         NavigationItem(
             title = "Text edit variations",

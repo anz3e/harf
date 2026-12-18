@@ -128,6 +128,9 @@ public final class InputLogic {
     // TODO: This boolean is persistent state and causes large side effects at unexpected times.
     // Find a way to remove it for readability.
     private boolean mIsAutoCorrectionIndicatorOn;
+    // Set while the IME itself moves the cursor (spacebar drag, arrows) so the tap-to-end-of-word
+    // snap does not fight our own moves.
+    private boolean mCursorMoveInFlight;
     private long mDoubleSpacePeriodCountdownStart;
 
     // The word being corrected while the cursor is in the middle of the word.
@@ -554,7 +557,34 @@ public final class InputLogic {
         mConnection.updateICCursor(oldSelStart, newSelStart, oldSelEnd, newSelEnd);
 
         if (mConnection.isBelatedExpectedUpdate(oldSelStart, newSelStart, oldSelEnd, newSelEnd, composingStart, composingEnd)) {
+            mCursorMoveInFlight = false;
             return false;
+        }
+
+        // SwiftKey-style tap placement: a tap that lands strictly inside a word parks the cursor
+        // at the end of that word instead of mid-word. Only for collapsed jumps (a tap), never
+        // for single-step moves and never while we are composing or moving the cursor ourselves.
+        boolean cachesRefreshedAtSelection = false;
+        if (mCursorMoveInFlight) {
+            mCursorMoveInFlight = false;
+        } else if (composingStart < 0 && oldSelStart >= 0
+                && oldSelStart == oldSelEnd && newSelStart == newSelEnd
+                && Math.abs(newSelStart - oldSelStart) > 1) {
+            // The text cache still reflects the old cursor position; refresh it at the tap so
+            // findWordEndFromTap checks the clicked word, not the previously edited one.
+            boolean refreshed = mConnection.resetCachesUponCursorMoveAndReturnSuccess(
+                    newSelStart, newSelEnd, false /* shouldFinishComposition */);
+            final int wordEnd = findWordEndFromTap(newSelStart);
+            if (wordEnd > newSelStart) {
+                // setSelection already reloads the cache for wordEnd, so the normal cursor-move
+                // path below can reuse it instead of reloading a third time.
+                refreshed = mConnection.setSelection(wordEnd, wordEnd);
+                // Let the normal cursor-move path below refresh suggestions for wordEnd instead
+                // of returning early and leaving the strip on the previous word.
+                newSelStart = wordEnd;
+                newSelEnd = wordEnd;
+            }
+            cachesRefreshedAtSelection = refreshed;
         }
 
         // TODO: the following is probably better done in resetEntireInputState().
@@ -595,7 +625,8 @@ public final class InputLogic {
             // we'd have the suggestion strip noticeably janky. To avoid that, we don't clear
             // it here, which means we'll keep outdated suggestions for a split second but the
             // visual result is better.
-            resetEntireInputState(newSelStart, newSelEnd, false /* clearSuggestionStrip */);
+            resetEntireInputState(newSelStart, newSelEnd, false /* clearSuggestionStrip */,
+                    !cachesRefreshedAtSelection);
             // If the user is in the middle of correcting a word, we should learn it before moving
             // the cursor away.
             if (!TextUtils.isEmpty(mWordBeingCorrectedByCursor)) {
@@ -604,7 +635,7 @@ public final class InputLogic {
                 performAdditionToUserHistoryDictionary(settingsValues, mWordBeingCorrectedByCursor,
                         NgramContext.EMPTY_PREV_WORDS_INFO, -1);
             }
-        } else {
+        } else if (!cachesRefreshedAtSelection) {
             // resetEntireInputState calls resetCachesUponCursorMove, but forcing the
             // composition to end. But in all cases where we don't reset the entire input
             // state, we still want to tell the rich input connection about the new cursor
@@ -718,7 +749,7 @@ public final class InputLogic {
                 settingsValues.isWordCodePoint(processedEvent.mCodePoint)
         );
 
-        updateUiInputState();
+        updateUiInputState(inputTransaction.didAffectContents());
 
 
         return inputTransaction;
@@ -1229,8 +1260,9 @@ public final class InputLogic {
                     && Suggest.shouldCodePointAutocorrect(codePoint)) {
                 final String separator = shouldAvoidSendingCode ? LastComposedWord.NOT_A_SEPARATOR
                         : StringUtils.newSingleCodePointString(codePoint);
-                commitCurrentAutoCorrection(settingsValues, separator);
-                inputTransaction.setDidAutoCorrect();
+                if (commitCurrentAutoCorrection(settingsValues, separator)) {
+                    inputTransaction.setDidAutoCorrect();
+                }
             } else {
                 commitTyped(settingsValues,
                         StringUtils.newSingleCodePointString(codePoint));
@@ -2470,13 +2502,23 @@ public final class InputLogic {
     // TODO: how is this different from startInput ?!
     private void resetEntireInputState(final int newSelStart, final int newSelEnd,
             final boolean clearSuggestionStrip) {
+        resetEntireInputState(newSelStart, newSelEnd, clearSuggestionStrip,
+                true /* resetConnectionCaches */);
+    }
+
+    private void resetEntireInputState(final int newSelStart, final int newSelEnd,
+            final boolean clearSuggestionStrip, final boolean resetConnectionCaches) {
         final boolean shouldFinishComposition = mWordComposer.isComposingWord();
         resetComposingState(true /* alsoResetLastComposedWord */);
         if (clearSuggestionStrip) {
             mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
         }
-        mConnection.resetCachesUponCursorMoveAndReturnSuccess(newSelStart, newSelEnd,
-                shouldFinishComposition);
+        if (resetConnectionCaches) {
+            mConnection.resetCachesUponCursorMoveAndReturnSuccess(newSelStart, newSelEnd,
+                    shouldFinishComposition);
+        } else if (shouldFinishComposition) {
+            mConnection.finishComposingText();
+        }
 
         mImeHelper.getKeyboardSwitcher().requestUpdatingShiftState(getCurrentAutoCapsState(Settings.getInstance().getCurrent()));
     }
@@ -2661,13 +2703,13 @@ public final class InputLogic {
         if(settingsValues.mAltSpacesMode != Settings.SPACES_MODE_NONE) mSpaceState = SpaceState.PHANTOM;
         keyboardSwitcher.requestUpdatingShiftState(getCurrentAutoCapsState(settingsValues));
 
-        updateUiInputState();
+        updateUiInputState(true);
     }
 
-    private void updateUiInputState() {
+    private void updateUiInputState(boolean textChanged) {
         final CharSequence textBeforeCursor = mConnection.getTextBeforeCursor(1, 0);
         mImeHelper.updateUiInputState(textBeforeCursor != null
-                && textBeforeCursor.length() == 0);
+                && textBeforeCursor.length() == 0, textChanged);
     }
 
     /**
@@ -2714,8 +2756,11 @@ public final class InputLogic {
      */
     private boolean commitCurrentAutoCorrection(final SettingsValues settingsValues,
             final String separator) {
-        // Complete any pending suggestions query first
-        if(!ensureSuggestionStripCompleted(settingsValues, separator)) {
+        // Complete any pending suggestions query first. If that query timed out but a pending
+        // correction is already available for this composing word, still commit it instead of
+        // throwing the correction away.
+        if(!ensureSuggestionStripCompleted(settingsValues, separator)
+                && mWordComposer.getAutoCorrectionOrNull() == null) {
             mConnection.finishComposingText();
             mWordComposer.reset(true);
             return false;
@@ -2935,9 +2980,32 @@ public final class InputLogic {
 
         if(start != initialStart || end != initialEnd) {
             mIme.cursorStepped(steps, stepOverWords);
+            mCursorMoveInFlight = true;
         }
 
         mConnection.setSelection(start, end);
+    }
+
+    /**
+     * If position is strictly inside a word (a word character on both sides), returns the offset
+     * of the first character after that word, otherwise returns position unchanged.
+     */
+    private int findWordEndFromTap(final int position) {
+        final CharSequence before = mConnection.getTextBeforeCursor(1, 0);
+        if (before == null || before.length() == 0
+                || !Character.isLetterOrDigit(before.charAt(before.length() - 1))) {
+            return position;
+        }
+        final CharSequence after = mConnection.getTextAfterCursor(48, 0);
+        if (after == null || after.length() == 0
+                || !Character.isLetterOrDigit(after.charAt(0))) {
+            return position;
+        }
+        int i = 0;
+        while (i < after.length() && Character.isLetterOrDigit(after.charAt(i))) {
+            i++;
+        }
+        return i > 0 ? position + i : position;
     }
 
     /**
@@ -2947,6 +3015,72 @@ public final class InputLogic {
         mRecapitalizeStatus.disable();
     }
 
+
+    private static final int CURSOR_DIRECTION_LOOKAROUND = 32;
+
+    /**
+     * Direction of the text around the cursor, not of the keyboard locale. The Urdu
+     * subtype is also used to type numbers and English words, and swapping the cursor
+     * direction for those makes the spacebar drag feel backwards. Scans past neutral
+     * characters (spaces, punctuation, digits) so resting after a space in Urdu stays RTL.
+     */
+    private boolean isCursorContextRtl() {
+        final Boolean before = detectStrongDirectionality(
+                mConnection.getTextBeforeCursor(CURSOR_DIRECTION_LOOKAROUND, 0),
+                true /* scanBackward */);
+        if (before != null) {
+            return before;
+        }
+        final Boolean after = detectStrongDirectionality(
+                mConnection.getTextAfterCursor(CURSOR_DIRECTION_LOOKAROUND, 0),
+                false /* scanBackward */);
+        if (after != null) {
+            return after;
+        }
+        // Empty or neutral-only field: nothing better to go on than the keyboard's own direction.
+        return Settings.getInstance().getCurrent().mIsRTL;
+    }
+
+    @Nullable
+    static Boolean detectStrongDirectionality(@Nullable final CharSequence text,
+            final boolean scanBackward) {
+        if (text == null || text.length() == 0) {
+            return null;
+        }
+        if (scanBackward) {
+            for (int i = text.length(); i > 0; ) {
+                final int cp = Character.codePointBefore(text, i);
+                i -= Character.charCount(cp);
+                final Boolean rtl = strongDirectionalityOf(cp);
+                if (rtl != null) {
+                    return rtl;
+                }
+            }
+        } else {
+            for (int i = 0; i < text.length(); ) {
+                final int cp = Character.codePointAt(text, i);
+                i += Character.charCount(cp);
+                final Boolean rtl = strongDirectionalityOf(cp);
+                if (rtl != null) {
+                    return rtl;
+                }
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static Boolean strongDirectionalityOf(final int codePoint) {
+        final byte directionality = Character.getDirectionality(codePoint);
+        if (directionality == Character.DIRECTIONALITY_RIGHT_TO_LEFT
+                || directionality == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) {
+            return Boolean.TRUE;
+        }
+        if (directionality == Character.DIRECTIONALITY_LEFT_TO_RIGHT) {
+            return Boolean.FALSE;
+        }
+        return null;
+    }
 
     private void cursorLeftInternal(int steps, boolean stepOverWords, boolean select) {
         resetInput();
@@ -2985,7 +3119,7 @@ public final class InputLogic {
                 sendDownUpKeyEvent(KeyEvent.KEYCODE_DPAD_LEFT, meta);
             mConnection.endBatchEdit();
         } else {
-            if(settingsValues.mIsRTL) {
+            if(isCursorContextRtl()) {
                 cursorRightInternal(steps, stepOverWords, select);
             } else {
                 cursorLeftInternal(steps, stepOverWords, select);
@@ -3013,7 +3147,7 @@ public final class InputLogic {
                 sendDownUpKeyEvent(KeyEvent.KEYCODE_DPAD_RIGHT, meta);
             mConnection.endBatchEdit();
         } else {
-            if(settingsValues.mIsRTL) {
+            if(isCursorContextRtl()) {
                 cursorLeftInternal(steps, stepOverWords, select);
             } else {
                 cursorRightInternal(steps, stepOverWords, select);

@@ -43,8 +43,12 @@ import androidx.compose.ui.unit.dp
 import org.futo.inputmethod.accessibility.AccessibilityUtils
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.common.Constants
+import org.futo.inputmethod.latin.uix.actions.clipboard.ClipboardEntry
 import org.futo.inputmethod.latin.uix.actions.clipboard.ClipboardQuickClipsEnabled
 import org.futo.inputmethod.latin.uix.theme.Typography
+
+internal const val QUICK_CLIP_WINDOW_MS = 3L * 60L * 1000L
+internal const val MAX_QUICK_CLIPS = 4
 
 enum class QuickClipKind {
     FullString,
@@ -88,21 +92,57 @@ data class QuickClipItem(
     val kind: QuickClipKind,
     val text: String,
     val occurrenceIndex: Int,
+    val clipId: String = "",
+    val isSensitive: Boolean = false,
+    val uri: Uri? = null,
+    val mimeTypes: List<String> = emptyList(),
 )
 
 data class QuickClipState(
     val texts: List<QuickClipItem>,
-    val image: Uri?,
-    val imageMimeTypes: List<String>,
+    val image: Uri? = null,
+    val imageMimeTypes: List<String> = emptyList(),
     val validUntil: Long,
-    val isSensitive: Boolean,
-    val createdAt: Long = System.currentTimeMillis()
-)
+    val isSensitive: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val imageClipId: String = "",
+) {
+    fun withoutClip(clipId: String): QuickClipState? {
+        if (clipId.isEmpty()) return null
+        val remainingTexts = texts.filterNot { it.clipId == clipId }
+        val remainingImage = if (imageClipId == clipId) null else image
+        val remainingImageMimes = if (remainingImage == null) emptyList() else imageMimeTypes
+        return if (remainingTexts.isEmpty() && remainingImage == null) {
+            null
+        } else {
+            copy(
+                texts = remainingTexts,
+                image = remainingImage,
+                imageMimeTypes = remainingImageMimes,
+            )
+        }
+    }
+}
 
-fun QuickClipState?.filterIfDismissed(): QuickClipState? = when {
-    this == null -> null
-    this.createdAt < QuickClip.timeOfDismissal -> null
-    else -> this
+fun QuickClipState?.filterIfDismissed(now: Long = System.currentTimeMillis()): QuickClipState? {
+    if (this == null) return null
+    if (this.createdAt < QuickClip.timeOfDismissal) return null
+    if (this.validUntil > 0L && now > this.validUntil) return null
+
+    val remainingTexts = texts.filterNot { it.clipId.isNotEmpty() && it.clipId in QuickClip.dismissedClipIds }
+    val remainingImage = if (imageClipId.isNotEmpty() && imageClipId in QuickClip.dismissedClipIds) null else image
+    val remainingImageMimes = if (remainingImage == null) emptyList() else imageMimeTypes
+    return if (remainingTexts.isEmpty() && remainingImage == null) {
+        null
+    } else if (remainingTexts.size == texts.size && remainingImage == image) {
+        this
+    } else {
+        copy(
+            texts = remainingTexts,
+            image = remainingImage,
+            imageMimeTypes = remainingImageMimes,
+        )
+    }
 }
 
 @Composable
@@ -138,7 +178,10 @@ private fun QuickClipPill(icon: Painter, contentDescription: String, text: Strin
 }
 
 @Composable
-fun RowScope.QuickClipView(state: QuickClipState, dismiss: () -> Unit) {
+fun RowScope.QuickClipView(
+    state: QuickClipState,
+    onItemUsed: (QuickClipState?) -> Unit
+) {
     val manager = if(!LocalInspectionMode.current) {
         LocalManager.current
     } else {
@@ -146,14 +189,15 @@ fun RowScope.QuickClipView(state: QuickClipState, dismiss: () -> Unit) {
     }
     val context = LocalContext.current
 
-    val shouldObscure = if(!LocalInspectionMode.current) remember(state.isSensitive) {
-        if(state.isSensitive) {
+    val anySensitive = state.isSensitive || state.texts.any { it.isSensitive }
+    val shouldObscure = if(!LocalInspectionMode.current) remember(anySensitive) {
+        if(anySensitive) {
             AccessibilityUtils.init(context)
             AccessibilityUtils.getInstance().shouldObscureInput()
         } else {
             false
         }
-    } else state.isSensitive
+    } else anySensitive
 
     val view = LocalView.current
     LazyRow(Modifier.weight(1.0f)) {
@@ -165,128 +209,283 @@ fun RowScope.QuickClipView(state: QuickClipState, dismiss: () -> Unit) {
                     text = null,
                     uri = uri
                 ) {
+                    val clipId = state.imageClipId
+                    val remaining = state.withoutClip(clipId)
+                    if (clipId.isNotEmpty()) QuickClip.markClipDismissed(clipId) else QuickClip.markQuickClipDismissed()
                     manager!!.performHapticAndAudioFeedback(Constants.CODE_TAB, view)
                     manager!!.typeUri(uri, state.imageMimeTypes)
-                    QuickClip.markQuickClipDismissed()
-                    dismiss()
+                    onItemUsed(remaining)
                 }
             }
         }
 
-        state.texts.forEach {
+        state.texts.forEach { clipItem ->
             item {
-                QuickClipPill(
-                    icon = painterResource(it.kind.icon),
-                    contentDescription = if(shouldObscure) {
-                        stringResource(it.kind.accessibilityDescription,
-                            stringResource(R.string.quick_clip_content_obscured))
-                    } else {
-                        stringResource(it.kind.accessibilityDescription, it.text)
-                    },
-                    text = it.text.let { txt ->
-                        when(it.kind) {
-                            QuickClipKind.FullString -> if (txt.length > 12) txt.take(10) + "..." else txt
-                            QuickClipKind.NumericCode -> txt
-                            QuickClipKind.EmailAddress -> txt
-                            QuickClipKind.Link -> txt
-                                .replace("http://", "")
-                                .replace("https://", "")
-                                .split("/", limit = 2)
-                                .let {
-                                    if(it.size == 2)
-                                        it[0] + "/" + if(it[1].length > 6) it[1].take(6) + "..." else it[1]
-                                    else
-                                        it[0]
-                                }
-                        }
-                    }.let {
-                        if(state.isSensitive) {
-                            "•".repeat(it.length)
+                if (clipItem.uri != null && clipItem.text.isEmpty()) {
+                    QuickClipPill(
+                        icon = painterResource(R.drawable.clipboard),
+                        contentDescription = stringResource(R.string.quick_clip_image),
+                        text = null,
+                        uri = clipItem.uri
+                    ) {
+                        val remaining = state.withoutClip(clipItem.clipId)
+                        if (clipItem.clipId.isNotEmpty()) QuickClip.markClipDismissed(clipItem.clipId) else QuickClip.markQuickClipDismissed()
+                        manager!!.performHapticAndAudioFeedback(Constants.CODE_TAB, view)
+                        manager!!.typeUri(clipItem.uri, clipItem.mimeTypes)
+                        onItemUsed(remaining)
+                    }
+                } else {
+                    val itemSensitive = state.isSensitive || clipItem.isSensitive
+                    QuickClipPill(
+                        icon = painterResource(clipItem.kind.icon),
+                        contentDescription = if(shouldObscure && itemSensitive) {
+                            stringResource(clipItem.kind.accessibilityDescription,
+                                stringResource(R.string.quick_clip_content_obscured))
                         } else {
-                            it
+                            stringResource(clipItem.kind.accessibilityDescription, clipItem.text)
+                        },
+                        text = clipItem.text.let { txt ->
+                            when(clipItem.kind) {
+                                QuickClipKind.FullString -> if (txt.length > 12) txt.take(10) + "..." else txt
+                                QuickClipKind.NumericCode -> txt
+                                QuickClipKind.EmailAddress -> txt
+                                QuickClipKind.Link -> txt
+                                    .replace("http://", "")
+                                    .replace("https://", "")
+                                    .split("/", limit = 2)
+                                    .let {
+                                        if(it.size == 2)
+                                            it[0] + "/" + if(it[1].length > 6) it[1].take(6) + "..." else it[1]
+                                        else
+                                            it[0]
+                                    }
+                            }
+                        }.let {
+                            if(itemSensitive) {
+                                "•".repeat(it.length)
+                            } else {
+                                it
+                            }
+                        },
+                        uri = null
+                    ) {
+                        val remaining = state.withoutClip(clipItem.clipId)
+                        if (clipItem.clipId.isNotEmpty()) QuickClip.markClipDismissed(clipItem.clipId) else QuickClip.markQuickClipDismissed()
+                        manager!!.performHapticAndAudioFeedback(Constants.CODE_TAB, view)
+                        val toPaste = if (clipItem.text.lastOrNull()?.isWhitespace() == true) {
+                            clipItem.text
+                        } else {
+                            "${clipItem.text} "
                         }
-                    },
-                    uri = null
-                ) {
-                    manager!!.performHapticAndAudioFeedback(Constants.CODE_TAB, view)
-                    manager!!.typeText(it.text)
-                    QuickClip.markQuickClipDismissed()
-                    dismiss()
+                        manager!!.typeText(toPaste)
+                        onItemUsed(remaining)
+                    }
                 }
             }
         }
     }
 }
 
+internal data class QuickClipCandidate(
+    val id: String,
+    val timestamp: Long,
+    val text: String?,
+    val uri: Uri? = null,
+    val mimeTypes: List<String> = emptyList(),
+    val isSensitive: Boolean = false,
+)
+
 object QuickClip {
     internal var timeOfDismissal = 0L
+    internal val dismissedClipIds = linkedSetOf<String>()
 
-    // This shall be called when a quick clip is either used or it was dismissed.
-    // It can be dismissed by typing something
+    // Dismisses all currently visible quick clips (e.g. via the toolbar toggle or Ctrl+V).
     fun markQuickClipDismissed() {
         timeOfDismissal = System.currentTimeMillis()
+        dismissedClipIds.clear()
     }
 
-    private fun getStateForItem(validUntil: Long, mimeTypes: List<String>, item: ClipData.Item, isSensitive: Boolean): QuickClipState? {
-        val texts = mutableListOf<QuickClipItem>()
-        val currTexts = mutableSetOf<String>()
-
-        val regexesToUse = if(isSensitive) {
-            sensitiveRegexes
-        } else {
-            regexes
+    // Dismisses only a single used clip so remaining sequential copies stay ready to paste.
+    fun markClipDismissed(clipId: String) {
+        if (clipId.isEmpty()) {
+            markQuickClipDismissed()
+            return
         }
-
-        val text = item.text
-        if(text != null && text.length > 32_000) {
-            if(text.length > 500_000) return null
-
-            // Skip any processing for huge strings
-            return QuickClipState(
-                texts = listOf(QuickClipItem(QuickClipKind.FullString, text.toString(), 0)),
-                image = item.uri,
-                imageMimeTypes = mimeTypes,
-                validUntil = validUntil,
-                isSensitive = isSensitive
-            )
+        dismissedClipIds.add(clipId)
+        while (dismissedClipIds.size > 32) {
+            dismissedClipIds.remove(dismissedClipIds.first())
         }
+    }
 
-        item.text?.toString()?.let { text ->
-            regexesToUse.forEach { entry ->
-                entry.value.findAll(text).forEach {
-                    if(!currTexts.contains(it.value)) {
-                        texts.add(
-                            QuickClipItem(
-                                kind = entry.key,
-                                text = it.value,
-                                occurrenceIndex = it.range.first
-                            )
-                        )
-                        currTexts.add(it.value)
-                    }
-                }
+    private fun clipIdFor(timestamp: Long, text: String?, uri: Uri?): String =
+        "$timestamp:${text ?: uri?.toString().orEmpty()}"
+
+    private fun classifyKind(text: String, isSensitive: Boolean): QuickClipKind {
+        if (isSensitive || text.length > 32_000) return QuickClipKind.FullString
+        val trimmed = text.trim()
+        for ((kind, regex) in regexes) {
+            if (kind == QuickClipKind.FullString) break
+            if (regex.matches(trimmed)) return kind
+        }
+        return QuickClipKind.FullString
+    }
+
+    private fun extractSingleClipItems(candidate: QuickClipCandidate): List<QuickClipItem> {
+        val text = candidate.text
+        if (text == null) {
+            return if (candidate.uri != null) {
+                listOf(
+                    QuickClipItem(
+                        kind = QuickClipKind.FullString,
+                        text = "",
+                        occurrenceIndex = 0,
+                        clipId = candidate.id,
+                        isSensitive = candidate.isSensitive,
+                        uri = candidate.uri,
+                        mimeTypes = candidate.mimeTypes,
+                    )
+                )
+            } else {
+                emptyList()
             }
         }
 
+        if (text.length > 32_000) {
+            return listOf(
+                QuickClipItem(
+                    kind = QuickClipKind.FullString,
+                    text = text,
+                    occurrenceIndex = 0,
+                    clipId = candidate.id,
+                    isSensitive = candidate.isSensitive,
+                )
+            )
+        }
+
+        val regexesToUse = if (candidate.isSensitive) sensitiveRegexes else regexes
+        val texts = mutableListOf<QuickClipItem>()
+        val currTexts = mutableSetOf<String>()
+        regexesToUse.forEach { entry ->
+            entry.value.findAll(text).forEach {
+                if (!currTexts.contains(it.value)) {
+                    texts.add(
+                        QuickClipItem(
+                            kind = entry.key,
+                            text = it.value,
+                            occurrenceIndex = it.range.first,
+                            clipId = candidate.id,
+                            isSensitive = candidate.isSensitive,
+                        )
+                    )
+                    currTexts.add(it.value)
+                }
+            }
+        }
+        return texts.sortedBy { it.occurrenceIndex }
+    }
+
+    internal fun buildStateFromCandidates(
+        candidates: List<QuickClipCandidate>,
+        now: Long,
+        dismissedBefore: Long = timeOfDismissal,
+        dismissedIds: Set<String> = dismissedClipIds,
+    ): QuickClipState? {
+        val cutoff = maxOf(now - QUICK_CLIP_WINDOW_MS, dismissedBefore)
+
+        // Deduplicate by content (keeping newest timestamp) before enforcing window & dismissal.
+        val deduped = linkedMapOf<String, QuickClipCandidate>()
+        for (c in candidates.sortedBy { it.timestamp }) {
+            val contentKey = c.text?.takeIf { it.isNotEmpty() } ?: c.uri?.toString() ?: continue
+            if ((c.text?.length ?: 0) > 500_000) continue
+            deduped[contentKey] = c
+        }
+
+        val active = deduped.values
+            .filter { it.timestamp >= cutoff && it.id !in dismissedIds }
+            .sortedBy { it.timestamp }
+            .takeLast(MAX_QUICK_CLIPS)
+
+        if (active.isEmpty()) return null
+
+        val validUntil = active.maxOf { it.timestamp } + QUICK_CLIP_WINDOW_MS
+
+        if (active.size == 1) {
+            val only = active.first()
+            val items = extractSingleClipItems(only)
+            val imageOnly = only.text == null && only.uri != null
+            if (items.isEmpty() && !imageOnly) return null
+            return QuickClipState(
+                texts = if (imageOnly) emptyList() else items,
+                image = if (only.uri != null) only.uri else null,
+                imageMimeTypes = if (only.uri != null) only.mimeTypes else emptyList(),
+                validUntil = validUntil,
+                isSensitive = only.isSensitive,
+                createdAt = now,
+                imageClipId = if (only.uri != null) only.id else "",
+            )
+        }
+
+        // Multiple recent copies: one pill per clip in chronological order (oldest -> newest, left -> right).
+        val items = active.mapIndexedNotNull { idx, c ->
+            val txt = c.text
+            when {
+                !txt.isNullOrEmpty() -> QuickClipItem(
+                    kind = classifyKind(txt, c.isSensitive),
+                    text = txt,
+                    occurrenceIndex = idx,
+                    clipId = c.id,
+                    isSensitive = c.isSensitive,
+                )
+                c.uri != null -> QuickClipItem(
+                    kind = QuickClipKind.FullString,
+                    text = "",
+                    occurrenceIndex = idx,
+                    clipId = c.id,
+                    isSensitive = c.isSensitive,
+                    uri = c.uri,
+                    mimeTypes = c.mimeTypes,
+                )
+                else -> null
+            }
+        }
+        if (items.isEmpty()) return null
+
         return QuickClipState(
-            texts = texts.sortedBy {
-                it.occurrenceIndex
-            },
-            image = item.uri,
-            imageMimeTypes = mimeTypes,
+            texts = items,
+            image = null,
+            imageMimeTypes = emptyList(),
             validUntil = validUntil,
-            isSensitive = isSensitive
+            isSensitive = items.any { it.isSensitive },
+            createdAt = now,
         )
     }
 
     private val ClipDescription.mimeTypes: List<String>
         get() = (0 until mimeTypeCount).map { getMimeType(it) }.toList()
 
-    private var cachedPreviousItem: ClipData.Item? = null
-    private var cachedPreviousState: QuickClipState? = null
-    fun getCurrentState(context: Context): QuickClipState? {
+    fun getCurrentState(
+        context: Context,
+        recentHistory: List<ClipboardEntry> = emptyList()
+    ): QuickClipState? {
         if(Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
         if(context.getSetting(ClipboardQuickClipsEnabled) == false) return null
+
+        val now = System.currentTimeMillis()
+        val candidates = mutableListOf<QuickClipCandidate>()
+
+        for (entry in recentHistory) {
+            val txt = entry.text
+            if (!txt.isNullOrEmpty()) {
+                candidates.add(
+                    QuickClipCandidate(
+                        id = clipIdFor(entry.timestamp, txt, null),
+                        timestamp = entry.timestamp,
+                        text = txt,
+                        mimeTypes = entry.mimeTypes,
+                    )
+                )
+            }
+        }
 
         val clipboardManager =
             context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -296,38 +495,30 @@ object QuickClip {
         } catch(_: Exception) {
             null
         }
-        if(clip == null) return null
-
-        val firstItem = clip.getItemAt(0)
-        if(firstItem == null) return null
-
-        if(cachedPreviousItem == firstItem) return cachedPreviousState?.let {
-            if(it.validUntil < System.currentTimeMillis()) it else null
+        val firstItem = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+        val description = clip?.description
+        if (firstItem != null && description != null) {
+            val timestamp = description.timestamp
+            val isSensitive = description.extras?.getBoolean(
+                ClipDescription.EXTRA_IS_SENSITIVE, false
+            ) == true
+            val text = firstItem.text?.toString()?.takeIf { it.isNotEmpty() }
+            val uri = firstItem.uri
+            if (text != null || uri != null) {
+                candidates.add(
+                    QuickClipCandidate(
+                        id = clipIdFor(timestamp, text, uri),
+                        timestamp = timestamp,
+                        text = text,
+                        uri = uri,
+                        mimeTypes = description.mimeTypes,
+                        isSensitive = isSensitive,
+                    )
+                )
+            }
         }
 
-        val description = clip.description
-        if(description == null) return null
-
-        val timestamp = description.timestamp
-
-        // Only display if copied within the last minute
-        val minimumTimeForQuickClip = System.currentTimeMillis() - (60L * 1000L)
-        if(timestamp < minimumTimeForQuickClip || timestamp < timeOfDismissal) return null
-
-        val isSensitive = clip?.description?.extras?.getBoolean(
-            ClipDescription.EXTRA_IS_SENSITIVE, false
-        ) == true
-
-        return getStateForItem(
-            // Valid for one minute
-            validUntil = System.currentTimeMillis() + (60L * 1000L),
-            item = firstItem,
-            mimeTypes = description.mimeTypes,
-            isSensitive = isSensitive
-        ).also {
-            cachedPreviousItem = firstItem
-            cachedPreviousState = it
-        }
+        return buildStateFromCandidates(candidates, now)
     }
 }
 

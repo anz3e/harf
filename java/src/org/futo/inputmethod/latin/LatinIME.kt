@@ -688,6 +688,12 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
             candidatesStart,
             candidatesEnd
         )
+        uixManager.refreshEditorHasText(
+            newSelStart,
+            newSelEnd,
+            candidatesStart,
+            candidatesEnd
+        )
     }
 
     override fun onExtractedTextClicked() {
@@ -891,6 +897,8 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             super.getCurrentInputConnection()?.setImeConsumesInput(to != null)
         }
+
+        uixManager.onInputConnectionOverridden()
     }
 
     val isInputConnectionOverridden

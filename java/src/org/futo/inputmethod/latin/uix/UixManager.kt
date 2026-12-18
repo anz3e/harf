@@ -128,6 +128,8 @@ import org.futo.inputmethod.latin.uix.actions.BugViewerAction
 import org.futo.inputmethod.latin.uix.actions.BugViewerState
 import org.futo.inputmethod.latin.uix.actions.KeyboardModeAction
 import org.futo.inputmethod.latin.uix.actions.PersistentEmojiState
+import org.futo.inputmethod.latin.uix.actions.clipboard.ClipboardHistoryAction
+import org.futo.inputmethod.latin.uix.actions.clipboard.ClipboardHistoryManager
 import org.futo.inputmethod.latin.uix.actions.keyCode
 import org.futo.inputmethod.latin.uix.actions.keyCodeAlt
 import org.futo.inputmethod.latin.uix.resizing.KeyboardResizers
@@ -593,6 +595,93 @@ class UixManager(private val latinIME: LatinIME) {
 
     private val shouldShowSuggestionStrip = mutableStateOf(true)
     private val suggestedWords: MutableState<SuggestedWords?> = mutableStateOf(null)
+
+    /**
+     * Whether the current editor contains any text. The action bar shows the tool row while
+     * this is false and suggestions once the editor has text, like one merged strip instead
+     * of two separate bars. This is derived from the editor contents, not key events.
+     */
+    private val editorHasText = mutableStateOf(false)
+    private val inputSession = mutableIntStateOf(0)
+
+    private fun setEditorHasText(hasText: Boolean) {
+        editorHasText.value = hasText
+        if (!hasText) {
+            isActionsExpanded.value = false
+        }
+    }
+
+    fun updateEditorHasText(hasText: Boolean) {
+        setEditorHasText(hasText)
+    }
+
+    /**
+     * Recomputes [editorHasText] from the editor's actual content. When the framework reports
+     * a non-empty selection or a cursor after the start of the text, that already proves the
+     * editor is non-empty; otherwise read the content around the cursor. This also covers
+     * prefilled fields with the cursor at position 0 and composing text.
+     */
+    fun refreshEditorHasText(
+        selectionStart: Int = -1,
+        selectionEnd: Int = -1,
+        composingStart: Int = -1,
+        composingEnd: Int = -1
+    ) {
+        if (composingStart >= 0 && composingEnd > composingStart) {
+            setEditorHasText(true)
+            return
+        }
+
+        val hasSelectionInfo = selectionStart >= 0 && selectionEnd >= 0
+        if (hasSelectionInfo && (selectionStart != selectionEnd || selectionStart > 0)) {
+            setEditorHasText(true)
+            return
+        }
+
+        val ic = latinIME.currentInputConnection
+        if (ic == null) {
+            setEditorHasText(false)
+            return
+        }
+
+        if (hasSelectionInfo) {
+            // Collapsed selection at 0: only text after the cursor can be present.
+            val after = ic.getTextAfterCursor(1, 0)
+            setEditorHasText(!after.isNullOrEmpty())
+            return
+        }
+
+        val before = ic.getTextBeforeCursor(1, 0)
+        if (!before.isNullOrEmpty()) {
+            setEditorHasText(true)
+            return
+        }
+        val after = ic.getTextAfterCursor(1, 0)
+        if (!after.isNullOrEmpty()) {
+            setEditorHasText(true)
+            return
+        }
+        val selected = ic.getSelectedText(0)
+        setEditorHasText(!selected.isNullOrEmpty())
+    }
+
+    private fun restartEditorSession() {
+        isActionsExpanded.value = false
+        inputSession.intValue += 1
+    }
+
+    fun onInputViewStarted(editorInfo: EditorInfo?) {
+        restartEditorSession()
+        refreshEditorHasText(
+            editorInfo?.initialSelStart ?: -1,
+            editorInfo?.initialSelEnd ?: -1
+        )
+    }
+
+    fun onInputConnectionOverridden() {
+        restartEditorSession()
+        refreshEditorHasText()
+    }
     private val expandableSuggestionCfg: MutableState<ExpandableSuggestionBarConfiguration> = mutableStateOf(
         NonExpandableSuggestionBar
     )
@@ -618,15 +707,10 @@ class UixManager(private val latinIME: LatinIME) {
     private var isActionsExpanded = mutableStateOf(false)
     private fun toggleActionsExpanded() {
         isActionsExpanded.value = !isActionsExpanded.value
-        latinIME.deferSetSetting(latinIME, ActionBarExpanded, isActionsExpanded.value)
 
         // invalidation strangeness (needs fixing)
         if(ATLCompat.IsATL) latinIME.invalidateKeyboard(true)
     }
-
-
-    val actionsExpanded: Boolean
-        get() = isActionsExpanded.value
 
     internal val resizers = KeyboardResizers(latinIME)
 
@@ -742,9 +826,20 @@ class UixManager(private val latinIME: LatinIME) {
                         if(!inlineStuffHiddenByTyping.value) quickClipState.value.filterIfDismissed()
                             else null
                     },
-                    onQuickClipDismiss = { quickClipState.value = null },
+                    onQuickClipDismiss = {
+                        QuickClip.markQuickClipDismissed()
+                        quickClipState.value = null
+                    },
+                    onQuickClipItemUsed = { remaining ->
+                        quickClipState.value = remaining
+                        if (remaining != null) {
+                            inlineStuffHiddenByTyping.value = false
+                        }
+                    },
                     needToUseExpandableSuggestionUi = needToUseExpandableSuggestionUi,
-                    loading = latinIME.imeManager.isImeLoading()
+                    loading = latinIME.imeManager.isImeLoading(),
+                    editorHasText = editorHasText.value,
+                    editorSession = inputSession.intValue
                 )
             }
         }
@@ -840,8 +935,7 @@ class UixManager(private val latinIME: LatinIME) {
                         .height(with(LocalDensity.current) {
                             currWindowActionWindow.value?.fixedWindowHeight ?: ((latinIME
                                 .getInputViewHeight()
-                                .toFloat() / heightDiv.toFloat()).toDp() +
-                                    if (actionsExpanded) ActionBarHeight else 0.dp)
+                                .toFloat() / heightDiv.toFloat()).toDp())
                         })
                         .safeKeyboardPadding()
                 ) {
@@ -1161,10 +1255,7 @@ class UixManager(private val latinIME: LatinIME) {
     private fun BoxScope.OneHandedOptions(size: OneHandedKeyboardSize) = with(LocalDensity.current) {
         Box(Modifier.matchParentSize()) {
             Column(modifier = Modifier
-                .matchParentSize()
-                .absolutePadding(
-                    top = if (isActionsExpanded.value) ActionBarHeight else 0.dp
-                ), horizontalAlignment = when(size.direction) {
+                .matchParentSize(), horizontalAlignment = when(size.direction) {
                 // Aligned opposite of the keyboard
                 OneHandedDirection.Left -> Alignment.End
                 OneHandedDirection.Right -> Alignment.Start
@@ -1329,7 +1420,9 @@ class UixManager(private val latinIME: LatinIME) {
                                 closeActionWindow = currWindowActionWindow.value?.let {{ closeActionWindow() }},
                                 keyboardOffset = keyboardViewOffset,
                                 keyboardHeight = (latinIME.size.value?.height ?: kbHeight.intValue) + with(LocalDensity.current) { navBarHeight().toPx().toInt() },
-                                expandableSuggestionCfg = expandableSuggestionCfg.value
+                                expandableSuggestionCfg = expandableSuggestionCfg.value,
+                                onActionActivated = { onActionActivated(it) },
+                                onActionAltActivated = { onActionAltActivated(it) }
                             )
                         }
                         latinIME.LegacyKeyboardView(modifier = Modifier
@@ -1550,8 +1643,6 @@ class UixManager(private val latinIME: LatinIME) {
     fun onCreate() {
         initKeyboardLoadActions()
 
-        isActionsExpanded.value = latinIME.getSettingBlocking(ActionBarExpanded)
-
         latinIME.lifecycleScope.launch(Dispatchers.Main) {
             WindowInfoTracker.getOrCreate(latinIME).windowLayoutInfo(latinIME).collect {
                 foldingOptions.value = FoldingOptions(it.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull())
@@ -1613,7 +1704,10 @@ class UixManager(private val latinIME: LatinIME) {
     }
 
     private val quickClipState: MutableState<QuickClipState?> = mutableStateOf(null)
-    fun dismissQuickClips() { quickClipState.value = null }
+    fun dismissQuickClips() {
+        QuickClip.markQuickClipDismissed()
+        quickClipState.value = null
+    }
     fun inputStarted(editorInfo: EditorInfo?) {
         try {
             checkIfDictInstalled()
@@ -1634,22 +1728,33 @@ class UixManager(private val latinIME: LatinIME) {
             onActionActivated(BugViewerAction)
         }
 
-        quickClipState.value = QuickClip.getCurrentState(latinIME)
+        val recentClips = (persistentStates[ClipboardHistoryAction] as? ClipboardHistoryManager)
+            ?.clipboardHistory?.toList() ?: emptyList()
+        quickClipState.value = QuickClip.getCurrentState(latinIME, recentClips)
         floatingPreeditEditing.value = false
+        restartEditorSession()
+        refreshEditorHasText(
+            editorInfo?.initialSelStart ?: -1,
+            editorInfo?.initialSelEnd ?: -1
+        )
     }
 
     fun onInputFinishing() {
         closeActionWindow()
         languageSwitcherDialog?.dismiss()
         isShowingActionEditor.value = false
+        isActionsExpanded.value = false
         resizers.hideResizer()
         inlineSuggestions.value = emptyList()
         floatingPreeditText.value = ""
     }
 
     // Called by InputLogic on any event
-    fun onInputEvent(textBlank: Boolean) {
+    fun onInputEvent(textBlank: Boolean, textChanged: Boolean = false) {
         inlineStuffHiddenByTyping.value = textBlank == false
+        if (textChanged) {
+            isActionsExpanded.value = false
+        }
     }
 
     fun updateEmojiTranslationsIfNeeded() {

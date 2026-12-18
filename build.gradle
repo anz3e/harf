@@ -231,7 +231,16 @@ android {
             storePassword keystoreProperties['storePassword']
         }
     } else {
-        project.logger.lifecycle('keystore.properties not found, APK may not be signed')
+        final def wantsRelease = gradle.startParameter.taskNames.any {
+            it.toLowerCase().contains("release")
+        }
+        if (wantsRelease) {
+            // Signing a release with the debug keystore produces an APK that can never be
+            // updated in place by a properly signed build. Refuse instead.
+            throw new GradleException(
+                    'keystore.properties not found: refusing to sign a release build with the debug key')
+        }
+        project.logger.lifecycle('keystore.properties not found, release signing unavailable')
     }
 
 
@@ -284,7 +293,7 @@ android {
     productFlavors {
         unstable {
             dimension "buildType"
-            applicationIdSuffix ".unstable"
+            applicationIdSuffix ".harf"
             versionNameSuffix "-unstable"
 
             buildConfigField "boolean", "IS_PLAYSTORE_BUILD", "false"

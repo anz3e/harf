@@ -13,9 +13,15 @@ import java.util.Locale
 
 object Dictionaries {
     enum class DictionaryKind(val candidateNameGenerator: (Locale) -> List<String>) {
-        BinaryDictionary({ listOf(
-            "main_" + it.toString().lowercase(),
-            "main_" + it.language.lowercase())
+        BinaryDictionary({ locale ->
+            val language = locale.language.lowercase()
+            val script = locale.script.lowercase()
+            listOfNotNull(
+                "main_" + locale.toString().lowercase(),
+                // A locale with an explicit script must not fall back to a dictionary in
+                // another script: ur_Latn is not Urdu script and must not load main_ur.
+                if (script.isEmpty()) "main_$language" else "main_${language}_$script"
+            )
         }),
 
         Mozc({

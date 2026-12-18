@@ -371,6 +371,7 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         }
 
         inputLogic.mConnection.send()
+        helper.updateEditorHasText(inputLogic.mConnection.hasText())
 
         val cursorAfter = inputLogic.mConnection.mExpectedSelStart
 
@@ -447,6 +448,7 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
                         helper.keyboardSwitcher,
                         swipeDistinct
                     )
+                    helper.updateEditorHasText(inputLogic.mConnection.hasText())
 
                     if(settings.current.mVibrateOn) {
                         helper.keyboardSwitcher.mainKeyboardView?.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY_RELEASE)

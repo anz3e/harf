@@ -1,0 +1,60 @@
+name: Harf QWERTY
+languages: "en en-US en-GB ur-Latn"
+description: Compact QWERTY with digits and symbols on long press and period flicks
+numberRowMode: AlwaysDisabled
+# Functional keys (shift, delete, 123, enter) at 15%, the two bottom punctuation keys at 10%.
+overrideWidths:
+  FunctionalKey: 0.15
+  Custom1: 0.1
+rows:
+  # Numbers on top row, symbols on rows 2 and 3, accents appended by the "%" marker.
+  - letters:
+      - [q, "1", "%|%", "%"]
+      - [w, "2", '\', "%"]
+      - [e, "3", "|", "%"]
+      - [r, "4", "=", "%"]
+      - [t, "5", "[", "%"]
+      - [y, "6", "]", "%"]
+      - [u, "7", "<", "%"]
+      - [i, "8", ">", "%"]
+      - [o, "9", "{", "%"]
+      - [p, "0", "}", "%"]
+  - letters:
+      - [a, "@", "%"]
+      - [s, "#", "%"]
+      - [d, "&", "%"]
+      - [f, "*", "%"]
+      - [g, "-", "%"]
+      - [h, "+", "%"]
+      - [j, "=", "%"]
+      - [k, "(", "%"]
+      - [l, ")", "%"]
+  - letters:
+      - $shift
+      - [z, '_', "~", "%"]
+      - [x, '$', "Rs", "dh", "%"]
+      - [c, '"', "%"]
+      - [v, "'", "%"]
+      - [b, ":", "%"]
+      - [n, ";", "%"]
+      - [m, "/", "%"]
+      - $delete
+  - bottom:
+      - {type: base, spec: "123|!code/key_to_number_layout", attributes: {style: Functional, width: FunctionalKey, showPopup: false, labelFlags: {autoXScale: true}}}
+      - {type: base, spec: ",", attributes: {width: Custom1}}
+      - $space
+      # Period flick: tap for ".", flick left for "!", flick right for "?",
+      # hold still for the punctuation tray. Flick commit goes through onCodeInput.
+      - type: flick
+        primary:
+          type: base
+          spec: "."
+          moreKeys: [",", "?", "!", "-", "_", "/", "@", "#"]
+        left: "!"
+        right: "?"
+        attributes: {width: Custom1}
+      - {type: enter, attributes: {width: FunctionalKey}}
+layoutSetOverrides:
+  number: harf_123
+  symbols: harf_symbols
+  symbolsShifted: harf_symbols

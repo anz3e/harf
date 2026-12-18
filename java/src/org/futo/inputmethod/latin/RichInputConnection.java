@@ -1221,6 +1221,25 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         return mExpectedSelEnd != mExpectedSelStart;
     }
 
+    /**
+     * Returns whether the editor contains any text, including composing text and selected text.
+     * Checks the actual editor content around the cursor (for example a prefilled field with the
+     * cursor at position 0) instead of trusting mExpectedSelStart, which can be stale after a
+     * belated selection update or an external clear.
+     */
+    public boolean hasText() {
+        if (mComposingText.length() > 0) return true;
+        final CharSequence before = getTextBeforeCursorAndDetectLaggyConnection(
+                OPERATION_GET_TEXT_BEFORE_CURSOR,
+                SLOW_INPUT_CONNECTION_ON_PARTIAL_RELOAD_MS,
+                1, 0);
+        if (!TextUtils.isEmpty(before)) return true;
+        final CharSequence after = getTextAfterCursor(1, 0);
+        if (!TextUtils.isEmpty(after)) return true;
+        final CharSequence selected = getSelectedText(0);
+        return !TextUtils.isEmpty(selected);
+    }
+
     public boolean isCursorPositionKnown() {
         return INVALID_CURSOR_POSITION != mExpectedSelStart;
     }

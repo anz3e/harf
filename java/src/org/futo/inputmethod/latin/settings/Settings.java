@@ -26,6 +26,7 @@ import android.util.Log;
 
 import org.futo.inputmethod.compat.BuildCompatUtils;
 import org.futo.inputmethod.latin.AudioAndHapticFeedbackManager;
+import org.futo.inputmethod.latin.AudioAndHapticFeedbackManager;
 import org.futo.inputmethod.latin.InputAttributes;
 import org.futo.inputmethod.latin.R;
 import org.futo.inputmethod.latin.common.StringUtils;
@@ -243,6 +244,8 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
             mSettingsValuesLock.unlock();
         }
 
+        AudioAndHapticFeedbackManager.getInstance().onSettingsChanged(mSettingsValues);
+
         for (SettingsChangedListener x : settingsChangedListeners) {
             try {
                 x.onChanged(oldSettings, mSettingsValues);
@@ -347,7 +350,7 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
             final Resources res) {
         final float volume = prefs.getFloat(
                 PREF_KEYPRESS_SOUND_VOLUME, UNDEFINED_PREFERENCE_VALUE_FLOAT);
-        return (volume != UNDEFINED_PREFERENCE_VALUE_FLOAT) ? volume
+        return (volume > 0.0f) ? volume
                 : readDefaultKeypressSoundVolume(res);
     }
 

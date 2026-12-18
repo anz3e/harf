@@ -34,6 +34,7 @@ import org.futo.inputmethod.latin.settings.SettingsValues;
 public final class AudioAndHapticFeedbackManager {
     private AudioManager mAudioManager;
     private Vibrator mVibrator;
+    private Context mContext;
 
     private SettingsValues mSettingsValues;
     private boolean mSoundOn;
@@ -54,8 +55,11 @@ public final class AudioAndHapticFeedbackManager {
     }
 
     private void initInternal(final Context context) {
-        mAudioManager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
-        mVibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+        final Context appContext = context.getApplicationContext();
+        mContext = appContext != null ? appContext : context;
+        mAudioManager = (AudioManager) mContext.getSystemService(Context.AUDIO_SERVICE);
+        mVibrator = (Vibrator) mContext.getSystemService(Context.VIBRATOR_SERVICE);
+        mSoundOn = reevaluateIfSoundIsOn();
     }
 
     public void performHapticAndAudioFeedback(final int code,
@@ -83,6 +87,10 @@ public final class AudioAndHapticFeedbackManager {
     }
 
     public void performAudioFeedback(final int code) {
+        if (mAudioManager == null && mContext != null) {
+            mAudioManager = (AudioManager) mContext.getSystemService(Context.AUDIO_SERVICE);
+            mSoundOn = reevaluateIfSoundIsOn();
+        }
         // if mAudioManager is null, we can't play a sound anyway, so return
         if (mAudioManager == null) {
             return;
@@ -109,7 +117,7 @@ public final class AudioAndHapticFeedbackManager {
     }
 
     public void performHapticFeedback(final View viewToPerformHapticFeedbackOn, final boolean repeatKey) {
-        if (!mSettingsValues.mVibrateOn) {
+        if (mSettingsValues == null || !mSettingsValues.mVibrateOn) {
             return;
         }
         if (mSettingsValues.mKeypressVibrationDuration >= 0) {

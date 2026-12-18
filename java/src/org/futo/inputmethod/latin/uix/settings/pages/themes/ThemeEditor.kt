@@ -591,6 +591,7 @@ internal fun ThemeEditor(
                                                 inlineSuggestions = listOf(),
                                                 isActionsExpanded = false,
                                                 toggleActionsExpanded = { },
+                                                editorHasText = true,
                                             )
                                             Spacer(Modifier.Companion.height(4.dp))
                                         }

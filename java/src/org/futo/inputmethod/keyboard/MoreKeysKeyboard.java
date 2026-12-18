@@ -24,6 +24,7 @@ import org.futo.inputmethod.annotations.UsedForTesting;
 import org.futo.inputmethod.keyboard.internal.KeyboardParams;
 import org.futo.inputmethod.keyboard.internal.MoreKeySpec;
 import org.futo.inputmethod.latin.R;
+import org.futo.inputmethod.latin.common.Constants;
 import org.futo.inputmethod.latin.common.StringUtils;
 import org.futo.inputmethod.latin.uix.DynamicThemeProvider;
 import org.futo.inputmethod.latin.uix.actions.BugViewerKt;
@@ -232,6 +233,47 @@ public final class MoreKeysKeyboard extends Keyboard {
             return numColumns;
         }
 
+        /**
+         * Harf: layout for popups that hold a single QuickAction alongside a default hint
+         * and optional symbols/accents. Places the action alone in the single slot to the left of
+         * the resting key (col -1, bottom row) and puts the default key (col 0) plus all other
+         * entries to the right (wrapping above col 0..rightCols-1 if multi-row).
+         */
+        public void setSingleLeftActionParameters(final int numKeys, final int numColumn,
+                final int keyWidth, final int rowHeight, final int parentKeyboardWidth,
+                final int dividerWidth) {
+            mIsMoreKeysFixedOrder = false;
+            mDefaultKeyWidth = keyWidth;
+            mDefaultRowHeight = rowHeight;
+
+            final int maxColumnsByWidth = Math.max(2, parentKeyboardWidth / Math.max(1, keyWidth));
+            final int maxColumns = Math.min(Math.max(2, numColumn), maxColumnsByWidth);
+            final int maxRightCols = Math.max(1, maxColumns - 1);
+            final int nonActionCount = Math.max(1, numKeys - 1);
+            final int numRows = (nonActionCount + maxRightCols - 1) / maxRightCols;
+            final int rightCols = (nonActionCount + numRows - 1) / numRows;
+
+            mNumRows = numRows;
+            mLeftKeys = 1;
+            mRightKeys = rightCols;
+            mNumColumns = 1 + rightCols;
+            mTopKeys = nonActionCount - (numRows - 1) * rightCols;
+            mTopRowAdjustment = 0;
+            mDividerWidth = dividerWidth;
+            mColumnWidth = mDefaultKeyWidth + mDividerWidth;
+            mBaseWidth = mOccupiedWidth = mNumColumns * mColumnWidth - mDividerWidth;
+            mBaseHeight = mOccupiedHeight = mNumRows * mDefaultRowHeight - mVerticalGap
+                    + mTopPadding + mBottomPadding;
+        }
+
+        public int getSingleLeftActionX() {
+            return mLeftPadding;
+        }
+
+        public int getSingleLeftNonActionX(final int rightCol) {
+            return (mLeftKeys + rightCol) * mColumnWidth + mLeftPadding;
+        }
+
         public int getDefaultKeyCoordX() {
             return mLeftKeys * mColumnWidth + mLeftPadding;
         }
@@ -260,8 +302,37 @@ public final class MoreKeysKeyboard extends Keyboard {
         }
     }
 
+    static boolean isActionKeyCode(final int code) {
+        return code >= Constants.CODE_ACTION_0 && code <= Constants.CODE_ACTION_MAX;
+    }
+
+    /**
+     * Returns the index of the lone QuickAction when a non-fixed-order popup has a non-action
+     * default hint at index 0 and exactly one action key elsewhere; otherwise returns -1.
+     */
+    static int findSingleLeftActionIndex(final List<MoreKeySpec> moreKeys,
+            final boolean isMoreKeysFixedOrder) {
+        if (isMoreKeysFixedOrder || moreKeys == null || moreKeys.size() < 2) {
+            return -1;
+        }
+        if (isActionKeyCode(moreKeys.get(0).mCode)) {
+            return -1;
+        }
+        int actionIndex = -1;
+        for (int i = 1; i < moreKeys.size(); i++) {
+            if (isActionKeyCode(moreKeys.get(i).mCode)) {
+                if (actionIndex != -1) {
+                    return -1;
+                }
+                actionIndex = i;
+            }
+        }
+        return actionIndex;
+    }
+
     public static class Builder {
         private final Key mParentKey;
+        private final int mSingleLeftActionIndex;
 
         private static final float LABEL_PADDING_RATIO = 0.2f;
         private static final float DIVIDER_RATIO = 0.2f;
@@ -324,9 +395,15 @@ public final class MoreKeysKeyboard extends Keyboard {
             }
             final int dividerWidth = 0; // TODO: Remove divider
             final List<MoreKeySpec> moreKeys = key.getMoreKeys();
-            mParams.setParameters(moreKeys.size(), key.getMoreKeysColumnNumber(), keyWidth,
-                    rowHeight, key.getX() + key.getWidth() / 2, keyboard.mId.mWidth,
-                    key.isMoreKeysFixedColumn(), key.isMoreKeysFixedOrder(), dividerWidth);
+            mSingleLeftActionIndex = findSingleLeftActionIndex(moreKeys, key.isMoreKeysFixedOrder());
+            if (mSingleLeftActionIndex > 0) {
+                mParams.setSingleLeftActionParameters(moreKeys.size(), key.getMoreKeysColumnNumber(),
+                        keyWidth, rowHeight, keyboard.mId.mWidth, dividerWidth);
+            } else {
+                mParams.setParameters(moreKeys.size(), key.getMoreKeysColumnNumber(), keyWidth,
+                        rowHeight, key.getX() + key.getWidth() / 2, keyboard.mId.mWidth,
+                        key.isMoreKeysFixedColumn(), key.isMoreKeysFixedOrder(), dividerWidth);
+            }
         }
 
         private static int getMaxKeyWidth(final Key parentKey, final int minKeyWidth,
@@ -348,6 +425,29 @@ public final class MoreKeysKeyboard extends Keyboard {
             final MoreKeysKeyboardParams params = mParams;
             final int moreKeyFlags = mParentKey.getMoreKeyLabelFlags();
             final List<MoreKeySpec> moreKeys = mParentKey.getMoreKeys();
+            if (mSingleLeftActionIndex > 0) {
+                final MoreKeySpec actionSpec = moreKeys.get(mSingleLeftActionIndex);
+                final Key actionKey = actionSpec.buildKey(
+                        params.getSingleLeftActionX(), params.getY(0), moreKeyFlags, params);
+                params.markAsEdgeKey(actionKey, 0);
+                params.onAddKey(actionKey);
+
+                int nonActionIndex = 0;
+                for (int n = 0; n < moreKeys.size(); n++) {
+                    if (n == mSingleLeftActionIndex) {
+                        continue;
+                    }
+                    final int row = nonActionIndex / params.mRightKeys;
+                    final int col = nonActionIndex % params.mRightKeys;
+                    final Key key = moreKeys.get(n).buildKey(
+                            params.getSingleLeftNonActionX(col), params.getY(row),
+                            moreKeyFlags, params);
+                    params.markAsEdgeKey(key, row);
+                    params.onAddKey(key);
+                    nonActionIndex++;
+                }
+                return new MoreKeysKeyboard(params);
+            }
             for (int n = 0; n < moreKeys.size(); n++) {
                 final MoreKeySpec moreKeySpec = moreKeys.get(n);
                 final int row = n / params.mNumColumns;

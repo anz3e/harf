@@ -1,0 +1,59 @@
+name: Harf Symbols
+numberRowMode: AlwaysDisabled
+bottomRowWidthMode: Identical
+# Ten equal columns: Regular = 1/10, Custom1 = 2/10
+overrideWidths:
+  Regular: 0.1
+  Custom1: 0.2
+rowHeightMode: FillHeight
+attributes: &attrs
+  width: Regular
+  showPopup: false
+  moreKeyMode: OnlyExplicit
+  useKeySpecShortcut: false
+  shiftable: false
+  style: Normal
+rows:
+  - letters:
+      - {type: base, spec: "~", attributes: *attrs}
+      - {type: base, spec: "`", attributes: *attrs}
+      - {type: base, spec: "|", attributes: *attrs}
+      - {type: base, spec: "•", attributes: *attrs}
+      - {type: base, spec: "√", attributes: *attrs}
+      - {type: base, spec: "π", attributes: *attrs}
+      - {type: base, spec: "÷", attributes: *attrs}
+      - {type: base, spec: "×", attributes: *attrs}
+      - {type: base, spec: "§", attributes: *attrs}
+      - {type: base, spec: "∆", attributes: *attrs}
+  - letters:
+      - {type: base, spec: "£", attributes: *attrs}
+      - {type: base, spec: "¢", attributes: *attrs}
+      - {type: base, spec: "€", attributes: *attrs}
+      - {type: base, spec: "¥", attributes: *attrs}
+      - {type: base, spec: "^", attributes: *attrs}
+      - {type: base, spec: "°", attributes: *attrs}
+      - {type: base, spec: "=", attributes: *attrs}
+      - {type: base, spec: "{", attributes: *attrs}
+      - {type: base, spec: "}", attributes: *attrs}
+      - {type: base, spec: '\', attributes: *attrs}
+  - letters:
+      - {type: base, spec: "123|!code/key_to_number_layout", attributes: {style: Functional, width: Regular, showPopup: false, labelFlags: {autoXScale: true}}}
+      - {type: base, spec: "%|%", attributes: *attrs}
+      - {type: base, spec: "©", attributes: *attrs}
+      - {type: base, spec: "®", attributes: *attrs}
+      - {type: base, spec: "™", attributes: *attrs}
+      - {type: base, spec: "✓", attributes: *attrs}
+      - {type: base, spec: "[", attributes: *attrs}
+      - {type: base, spec: "]", attributes: *attrs}
+      - {type: base, spec: "!icon/delete_key|!code/key_delete", attributes: {style: Functional, width: Custom1, repeatableEnabled: true, showPopup: false}}
+    splittable: false
+  - bottom:
+      - {type: base, spec: "!text/keylabel_to_alpha|!code/key_switch_alpha_symbol", attributes: {style: Functional, width: Regular, showPopup: false, labelFlags: {autoXScale: true}}}
+      - {type: base, spec: '"', attributes: *attrs}
+      - {type: base, spec: "!icon/space_key|!code/key_space", attributes: {style: Spacebar, width: Custom1, showPopup: false, longPressEnabled: true}}
+      - {type: base, spec: "*", attributes: *attrs}
+      - {type: base, spec: ",", attributes: *attrs}
+      - {type: base, spec: "0", attributes: *attrs}
+      - {type: base, spec: ".", attributes: *attrs}
+      - {type: enter, attributes: {style: Functional, width: Custom1}}
+    splittable: false

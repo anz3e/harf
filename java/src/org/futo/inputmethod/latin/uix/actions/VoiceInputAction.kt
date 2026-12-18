@@ -263,20 +263,33 @@ private class VoiceInputActionWindow(
         }
     }
 
+    /**
+     * Voice dictation while the Latin Urdu subtype is active should come out as Roman Urdu,
+     * even though the multilingual Whisper model transcribes Urdu speech in Urdu script.
+     */
+    private fun localiseOutput(text: String): String {
+        val locale = manager.getActiveLocales().firstOrNull() ?: return text
+        return if (locale.language == "ur" && locale.script == "Latn") {
+            org.futo.inputmethod.latin.utils.UrduTransliteration.toRoman(text)
+        } else {
+            text
+        }
+    }
+
     override fun finished(result: String) {
         wasFinished = true
 
         manager.getLifecycleScope().launch(Dispatchers.Main) {
-            val sanitized = ModelOutputSanitizer.sanitize(result, inputTransaction.textContext)
+            val sanitized = ModelOutputSanitizer.sanitize(localiseOutput(result), inputTransaction.textContext)
             inputTransaction.commit(sanitized)
-            manager.announce(result)
+            manager.announce(sanitized)
             manager.closeActionWindow()
         }
     }
 
     override fun partialResult(result: String) {
         manager.getLifecycleScope().launch(Dispatchers.Main) {
-            val sanitized = ModelOutputSanitizer.sanitize(result, inputTransaction.textContext)
+            val sanitized = ModelOutputSanitizer.sanitize(localiseOutput(result), inputTransaction.textContext)
             inputTransaction.updatePartial(sanitized)
         }
     }

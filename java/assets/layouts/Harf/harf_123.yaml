@@ -1,0 +1,56 @@
+name: Harf 123
+numberRowMode: AlwaysDisabled
+bottomRowWidthMode: Identical
+# Nine equal columns: Regular = 1/9, Custom1 = 2/9. Right three columns form a numpad.
+overrideWidths:
+  Regular: 0.11111111111
+  Custom1: 0.22222222222
+rowHeightMode: FillHeight
+attributes: &attrs
+  width: Regular
+  showPopup: false
+  moreKeyMode: OnlyExplicit
+  useKeySpecShortcut: false
+  shiftable: false
+  style: Normal
+rows:
+  - letters:
+      - {type: base, spec: "#", attributes: *attrs}
+      - {type: base, spec: "$", attributes: *attrs}
+      - {type: base, spec: "&", attributes: *attrs}
+      - {type: base, spec: "_", attributes: *attrs}
+      - {type: base, spec: "-", attributes: *attrs}
+      - {type: base, spec: "1", attributes: *attrs}
+      - {type: base, spec: "2", attributes: *attrs}
+      - {type: base, spec: "3", attributes: *attrs}
+      - {type: base, spec: "?", attributes: *attrs}
+  - letters:
+      - {type: base, spec: "@", attributes: *attrs}
+      - {type: base, spec: "(", attributes: *attrs}
+      - {type: base, spec: ")", attributes: *attrs}
+      - {type: base, spec: "=", attributes: *attrs}
+      - {type: base, spec: "+", attributes: *attrs}
+      - {type: base, spec: "4", attributes: *attrs}
+      - {type: base, spec: "5", attributes: *attrs}
+      - {type: base, spec: "6", attributes: *attrs}
+      - {type: base, spec: "!", attributes: *attrs}
+  - letters:
+      - {type: base, spec: "{&=|!code/key_to_number_layout", attributes: {style: Functional, width: Regular, showPopup: false, labelFlags: {autoXScale: true}}}
+      - {type: base, spec: "'", attributes: *attrs}
+      - {type: base, spec: ":", attributes: *attrs}
+      - {type: base, spec: "%|%", attributes: *attrs}
+      - {type: base, spec: "/", attributes: *attrs}
+      - {type: base, spec: "7", attributes: *attrs}
+      - {type: base, spec: "8", attributes: *attrs}
+      - {type: base, spec: "9", attributes: *attrs}
+      - {type: base, spec: "!icon/delete_key|!code/key_delete", attributes: {style: Functional, width: Regular, repeatableEnabled: true, showPopup: false}}
+  - bottom:
+      - {type: base, spec: "!text/keylabel_to_alpha|!code/key_switch_alpha_symbol", attributes: {style: Functional, width: Regular, showPopup: false, labelFlags: {autoXScale: true}}}
+      - {type: base, spec: '"', attributes: *attrs}
+      - {type: base, spec: "!icon/space_key|!code/key_space", attributes: {style: Spacebar, width: Custom1, showPopup: false, longPressEnabled: true}}
+      - {type: base, spec: "*", attributes: *attrs}
+      - {type: base, spec: ",", attributes: *attrs}
+      - {type: base, spec: "0", attributes: *attrs}
+      - {type: base, spec: ".", attributes: *attrs}
+      - {type: enter, attributes: {style: Functional, width: Regular}}
+    splittable: false

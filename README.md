@@ -1,4 +1,14 @@
-# FUTO Keyboard
+# Harf Keyboard
+
+> **Unofficial modified fork of [FUTO Keyboard](https://github.com/futo-org/android-keyboard).**
+> Offline keyboard built on the FUTO Keyboard engine with SwiftKey-inspired layouts and gestures.
+> Distributed free of charge for non-commercial use under the [FUTO Source First License 1.1](LICENSE.md) — not affiliated with FUTO Holdings or Microsoft.
+>
+> See [`FORK.md`](FORK.md) for the full list of modifications, invariants, upstream sync flow, and release checklist. Agent notes: [`AGENTS.md`](AGENTS.md).
+
+---
+
+## Upstream FUTO Keyboard notes
 
 The goal is to make a good modern keyboard that stays offline and doesn't spy on you. This keyboard is a fork of [LatinIME, The Android Open-Source Keyboard](https://android.googlesource.com/platform/packages/inputmethods/LatinIME), with significant changes made to it.
 

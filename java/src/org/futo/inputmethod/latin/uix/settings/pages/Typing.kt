@@ -142,7 +142,7 @@ val vibrationDurationSetting = SettingsKey(
 
 val keySoundVolumeSetting = SettingsKey(
     floatPreferencesKey("key_sound_volume"),
-    0.0f
+    -1.0f
 )
 
 val ActionBarDisplayedSetting = SettingsKey(
@@ -968,7 +968,7 @@ val TypingSettingsMenu = UserSettingsMenu(
                         return@LaunchedEffect
                     }
                     val volume = value.floatValue.let {
-                        if(it == -1.0f) {
+                        if(it <= 0.0f) {
                             Settings.readDefaultKeypressSoundVolume(resources)
                         } else {
                             it
@@ -998,12 +998,9 @@ val TypingSettingsMenu = UserSettingsMenu(
                     range = 0.0f .. 1.0f,
                     hardRange = 0.0f .. 1.0f,
                     transform = {
-                        value.floatValue = it
-                        if(it == 0.0f) {
-                            -1.0f
-                        } else {
-                            it
-                        }
+                        val transformed = if(it <= 0.0f) -1.0f else it
+                        value.floatValue = transformed
+                        transformed
                     },
                     indicator = {
                         if(it <= 0.0f) {

@@ -56,8 +56,6 @@ public class MoreKeysKeyboardView extends KeyboardView implements MoreKeysPanel 
 
     private int mActivePointerId;
 
-    private final float sideAllowance;
-
     protected MoreKeysKeyboardAccessibilityDelegate mAccessibilityDelegate;
 
     public MoreKeysKeyboardView(final Context context, final AttributeSet attrs) {
@@ -76,9 +74,7 @@ public class MoreKeysKeyboardView extends KeyboardView implements MoreKeysPanel 
         }
         moreKeysKeyboardViewAttr.recycle();
 
-        sideAllowance = getResources().getDimension(
-                R.dimen.config_more_keys_keyboard_slide_allowance);
-        mKeyDetector = new MoreKeysDetector(sideAllowance);
+        mKeyDetector = new MoreKeysDetector();
     }
 
     @Override
@@ -155,20 +151,9 @@ public class MoreKeysKeyboardView extends KeyboardView implements MoreKeysPanel 
         if(AccessibilityUtils.getInstance().isAccessibilityEnabled()) {
             mOriginX = (int)container.getX() - CoordinateUtils.x(mCoordinates);
             mOriginY = (int)container.getY() - CoordinateUtils.y(mCoordinates);
-
-            mKeyDetector.setExtraAllowance(0);
         } else {
             mOriginX = CoordinateUtils.x(touchOrigin) - getDefaultCoordX();
-
-            // For basing off of touch position: CoordinateUtils.y(touchOrigin) - container.getMeasuredHeight()
-            // Using container Y instead though
             mOriginY = (int)container.getY() - CoordinateUtils.y(mCoordinates);
-
-            // If we hit the key too low, keyDetector may not even register the moreKey hit. Need to set extra allowance
-            int touchOriginY = CoordinateUtils.y(touchOrigin) - container.getMeasuredHeight();
-            int extraAllowance = Math.max(0, touchOriginY - mOriginY - (int)(sideAllowance));
-            if(strongCaptive) extraAllowance = Integer.MAX_VALUE;
-            mKeyDetector.setExtraAllowance(extraAllowance);
         }
         controller.onShowMoreKeysPanel(this);
         final MoreKeysKeyboardAccessibilityDelegate accessibilityDelegate = mAccessibilityDelegate;
@@ -196,12 +181,9 @@ public class MoreKeysKeyboardView extends KeyboardView implements MoreKeysPanel 
         if (mActivePointerId != pointerId) {
             return;
         }
-        final boolean hasOldKey = (mCurrentKey != null);
+        // Harf: never cancel the popup while the finger is down. The nearest key is
+        // tracked wherever the finger goes; release commits it.
         mCurrentKey = detectKey(x, y);
-        if (hasOldKey && mCurrentKey == null) {
-            // A more keys keyboard is canceled when detecting no key.
-            mController.onCancelMoreKeysPanel();
-        }
     }
 
     @Override

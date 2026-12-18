@@ -1257,7 +1257,12 @@ val ClipboardHistoryAction = Action(
                                     modifier = Modifier.animateItem(),
                                     clipboardEntry = entry, onPaste = {
                                         if(it.text != null) {
-                                            manager.typeText(it.text)
+                                            val toPaste = if (it.text.lastOrNull()?.isWhitespace() == true) {
+                                                it.text
+                                            } else {
+                                                "${it.text} "
+                                            }
+                                            manager.typeText(toPaste)
                                         } else if(it.backingFile != null && it.mimeTypes.isNotEmpty()) {
                                             val request = ClipboardProviderState.addRequest(
                                                 ClipboardPasteRequest(

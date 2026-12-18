@@ -394,6 +394,8 @@ public class LatinIMELegacy implements KeyboardActionListener,
         }
         Log.i(TAG, "Starting input. Cursor position = "
                 + editorInfo.initialSelStart + "," + editorInfo.initialSelEnd);
+        // Refresh editorHasText from the editor info's selection/composing state.
+        getLatinIME().getUixManager().onInputViewStarted(editorInfo);
         // TODO: Consolidate these checks with {@link InputAttributes}.
         if (InputAttributes.inPrivateImeOptions(null, NO_MICROPHONE_COMPAT, editorInfo)) {
             Log.w(TAG, "Deprecated private IME option specified: " + editorInfo.privateImeOptions);

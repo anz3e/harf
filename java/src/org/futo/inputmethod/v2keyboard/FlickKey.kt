@@ -37,8 +37,6 @@ data class FlickKey(
         keyboard: Keyboard,
         coordinate: KeyCoordinate
     ): ComputedKeyData? = primary.computeData(params, row, keyboard, coordinate)?.copy(
-        moreKeys = emptyList(),
-        longPressEnabled = false,
         flick = ComputedFlickData(
             directions = buildMap {
                 (up as? BaseKey)?.let    { put(Direction.North, it.computeDataWithExtraAttrs(params, row, keyboard, coordinate, extraAttrs)) }
