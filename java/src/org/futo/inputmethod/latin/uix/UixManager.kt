@@ -805,7 +805,8 @@ class UixManager(private val latinIME: LatinIME) {
             }
 
             val inlineSuggestions = run {
-                if(!inlineStuffHiddenByTyping.value) inlineSuggestions.value else emptyList()
+                if(!inlineStuffHiddenByTyping.value) inlineSuggestions.value.filter { it.value != null }
+                else emptyList()
             }
 
             if(actionBarShown.value || inlineSuggestions.isNotEmpty()) {
@@ -1394,7 +1395,7 @@ class UixManager(private val latinIME: LatinIME) {
                                 && mainKeyboardHidden.value == false
                                 && (quickClipState.value == null || inlineStuffHiddenByTyping.value)
                                 && currentNotice.value == null
-                                && (inlineSuggestions.value.isEmpty() || inlineStuffHiddenByTyping.value)
+                                && (inlineSuggestions.value.none { it.value != null } || inlineStuffHiddenByTyping.value)
                     when {
                         currWindowActionWindow.value != null -> ActionViewWithHeader(
                             currWindowActionWindow.value!!,
@@ -1591,6 +1592,7 @@ class UixManager(private val latinIME: LatinIME) {
 
         if(response.inlineSuggestions.isNotEmpty() == true){
             currentNotice.value?.onDismiss(latinIME, true)
+            inlineStuffHiddenByTyping.value = false
         }
 
         inlineSuggestions.value = response.inlineSuggestions.map {
@@ -1763,8 +1765,12 @@ class UixManager(private val latinIME: LatinIME) {
     }
 
     // Called by InputLogic on any event
-    fun onInputEvent(textBlank: Boolean, textChanged: Boolean = false) {
-        inlineStuffHiddenByTyping.value = textBlank == false
+    fun onInputEvent(textBlank: Boolean?, textChanged: Boolean = false) {
+        inlineStuffHiddenByTyping.value = resolveInlineHiddenByTyping(
+            currentlyHidden = inlineStuffHiddenByTyping.value,
+            textBlank = textBlank,
+            textChanged = textChanged
+        )
         if (textChanged) {
             isActionsExpanded.value = false
         }
@@ -1839,6 +1845,16 @@ class UixManager(private val latinIME: LatinIME) {
 
     val extraTopTouchHeight: Int
         get() = if(floatingPreeditShown) floatingPreeditHeight.value else 0
+}
+
+internal fun resolveInlineHiddenByTyping(
+    currentlyHidden: Boolean,
+    textBlank: Boolean?,
+    textChanged: Boolean
+): Boolean = when (textBlank) {
+    true -> false
+    false -> true
+    null -> if (textChanged) true else currentlyHidden
 }
 
 

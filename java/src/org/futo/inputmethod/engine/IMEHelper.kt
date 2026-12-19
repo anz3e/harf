@@ -56,7 +56,7 @@ class IMEHelper(
         }
     }
 
-    public fun updateUiInputState(textEmpty: Boolean, textChanged: Boolean = false) {
+    public fun updateUiInputState(textEmpty: Boolean?, textChanged: Boolean = false) {
         latinIME.uixManager.onInputEvent(textEmpty, textChanged)
     }
 

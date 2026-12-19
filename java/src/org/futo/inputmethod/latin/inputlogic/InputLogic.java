@@ -2710,8 +2710,17 @@ public final class InputLogic {
 
     private void updateUiInputState(boolean textChanged) {
         final CharSequence textBeforeCursor = mConnection.getTextBeforeCursor(1, 0);
-        mImeHelper.updateUiInputState(textBeforeCursor != null
-                && textBeforeCursor.length() == 0, textChanged);
+        final Boolean textBlank;
+        if (textBeforeCursor != null && textBeforeCursor.length() == 0) {
+            textBlank = Boolean.TRUE;
+        } else if (!textChanged) {
+            // Non-text events (shift, focus, etc.) and null replies from password/WebView
+            // fields must not hide inline autofill chips.
+            textBlank = null;
+        } else {
+            textBlank = textBeforeCursor == null ? null : Boolean.FALSE;
+        }
+        mImeHelper.updateUiInputState(textBlank, textChanged);
     }
 
     /**

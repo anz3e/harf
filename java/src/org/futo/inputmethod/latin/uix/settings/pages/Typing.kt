@@ -48,7 +48,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalTextInputService
 import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -66,10 +65,6 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.input.ImeOptions
-import androidx.compose.ui.text.input.PlatformImeOptions
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.TextInputSession
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -177,26 +172,6 @@ val ResizeMenuLite = UserSettingsMenu(
 @Preview(showBackground = true)
 @Composable
 fun ResizeScreen(navController: NavHostController = rememberNavController()) {
-    val textInputService = LocalTextInputService.current
-    val session = remember { mutableStateOf<TextInputSession?>(null) }
-
-    DisposableEffect(Unit) {
-        session.value = textInputService?.startInput(
-            TextFieldValue(""),
-            imeOptions = ImeOptions.Default.copy(
-                platformImeOptions = PlatformImeOptions(
-                    privateImeOptions = "org.futo.inputmethod.latin.ResizeMode=1"
-                )
-            ),
-            onEditCommand = { },
-            onImeActionPerformed = { }
-        )
-
-        onDispose {
-            textInputService?.stopInput(session.value ?: return@onDispose)
-        }
-    }
-
     Box {
         ScrollableList {
             ScreenTitle(stringResource(R.string.size_settings_title), showBack = true, navController)
@@ -234,7 +209,7 @@ fun ResizeScreen(navController: NavHostController = rememberNavController()) {
             Spacer(Modifier.height(8.dp))
             ResizeMenuLite.render(showTitle = false)
 
-            AndroidTextInput(allowPredictions = false, customOptions = setOf("org.futo.inputmethod.latin.ResizeMode"), autoshow = false)
+            AndroidTextInput(allowPredictions = false, customOptions = setOf("org.futo.inputmethod.latin.ResizeMode"), autoshow = true)
         }
     }
 }

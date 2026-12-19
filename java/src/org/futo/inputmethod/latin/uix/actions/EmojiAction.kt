@@ -15,6 +15,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,6 +90,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -105,9 +108,13 @@ import org.futo.inputmethod.latin.uix.ActionWindow
 import org.futo.inputmethod.latin.uix.AutoFitText
 import org.futo.inputmethod.latin.uix.DataStoreHelper
 import org.futo.inputmethod.latin.uix.DialogRequestItem
+import org.futo.inputmethod.latin.uix.EmojiTracker.getFavoriteGlyphs
 import org.futo.inputmethod.latin.uix.EmojiTracker.getRecentEmojis
 import org.futo.inputmethod.latin.uix.EmojiTracker.resetRecentEmojis
+import org.futo.inputmethod.latin.uix.EmojiTracker.toggleFavoriteGlyph
 import org.futo.inputmethod.latin.uix.EmojiTracker.useEmoji
+import org.futo.inputmethod.latin.uix.FavoriteGlyph
+import org.futo.inputmethod.latin.uix.FavoriteGlyphType
 import org.futo.inputmethod.latin.uix.LocalKeyboardScheme
 import org.futo.inputmethod.latin.uix.LocalManager
 import org.futo.inputmethod.latin.uix.PersistentActionState
@@ -115,6 +122,7 @@ import org.futo.inputmethod.latin.uix.SettingsKey
 import org.futo.inputmethod.latin.uix.actions.emoji.EmojiItem
 import org.futo.inputmethod.latin.uix.actions.emoji.EmojiPanelTab
 import org.futo.inputmethod.latin.uix.actions.emoji.EmojiView
+import org.futo.inputmethod.latin.uix.actions.emoji.FavoritesGlyphGrid
 import org.futo.inputmethod.latin.uix.actions.emoji.KaomojiItems
 import org.futo.inputmethod.latin.uix.actions.emoji.SymbolItems
 import org.futo.inputmethod.latin.uix.actions.emoji.TextGlyphGrid
@@ -237,6 +245,7 @@ private object EmojiViewItemDiffCallback : DiffUtil.ItemCallback<EmojiViewItem>(
 class EmojiGridAdapter(
     private val onClick: (EmojiItem) -> Unit,
     private val onSelectSkinTone: (PopupInfo) -> Unit,
+    private val onToggleFavorite: (EmojiItem) -> Unit,
     private val emojiCellWidth: Int,
     private val contentColor: Color,
     private val rippleColor: Color,
@@ -260,6 +269,7 @@ class EmojiGridAdapter(
             emoji: EmojiItem,
             onClick: (EmojiItem) -> Unit,
             onSelectSkinTone: (PopupInfo) -> Unit,
+            onToggleFavorite: (EmojiItem) -> Unit,
             color: Int,
             width: Int,
             sizeMultiplier: Float
@@ -274,12 +284,14 @@ class EmojiGridAdapter(
                 onClick(emoji)
             }
 
-            emojiView.isLongClickable = emoji.skinTones
-            if (emoji.skinTones) {
-                emojiView.setOnLongClickListener {
+            emojiView.isLongClickable = true
+            emojiView.setOnLongClickListener {
+                if (emoji.skinTones) {
                     onSelectSkinTone(PopupInfo(emoji, it.x.roundToInt() + it.width / 2, it.y.roundToInt() + it.height / 2))
-                    emojiView.isLongClickable
+                } else {
+                    onToggleFavorite(emoji)
                 }
+                true
             }
         }
     }
@@ -309,7 +321,7 @@ class EmojiGridAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val item = getItem(position)
         if(item is EmojiItemItem && holder is EmojiViewHolder) {
-            holder.bindEmoji(item.emoji, onClick, onSelectSkinTone, contentColor.toArgb(),
+            holder.bindEmoji(item.emoji, onClick, onSelectSkinTone, onToggleFavorite, contentColor.toArgb(),
                 if(item.isWide()) (emojiCellWidth * wideCellWidth).roundToInt() else emojiCellWidth,
                 if(item.isWide()) 0.8f else 1.0f
             )
@@ -378,6 +390,8 @@ fun generateSkinToneVariants(emoji: String, emojiMap: Map<String, EmojiItem>): L
 fun Emojis(
     emojis: List<EmojiViewItem>,
     onClick: (EmojiItem) -> Unit,
+    onToggleFavorite: (EmojiItem) -> Unit = {},
+    isFavorite: (String) -> Boolean = { false },
     modifier: Modifier = Modifier,
     emojiMap: Map<String, EmojiItem>,
     currentCategory: MutableState<CategoryItem>,
@@ -406,6 +420,7 @@ fun Emojis(
                 activePopup = it
                 popupIsActive = true
             },
+            onToggleFavorite = onToggleFavorite,
             emojiCellWidth = emojiWidth,
             contentColor = color,
             wideCellWidth = wideEmojiWidth / 100.0f,
@@ -596,6 +611,24 @@ fun Emojis(
                                     }
                                 }
                             }
+                            val starred = isFavorite(popupInfo.emoji.emoji)
+                            Box(
+                                Modifier
+                                    .width(40.dp)
+                                    .height(40.dp)
+                                    .clickable {
+                                        onToggleFavorite(popupInfo.emoji)
+                                        popupIsActive = false
+                                    }
+                            ) {
+                                Text(
+                                    text = if (starred) "★" else "☆",
+                                    color = if (starred) MaterialTheme.colorScheme.primary
+                                    else LocalKeyboardScheme.current.onKeyboardContainer,
+                                    fontSize = 22.sp,
+                                    modifier = Modifier.align(Alignment.Center)
+                                )
+                            }
                         }
                     }
                 }
@@ -779,7 +812,9 @@ fun EmojiGrid(
     keyboardShown: Boolean,
     emojiMap: Map<String, EmojiItem>,
     isSearching: Boolean,
-    searchFilter: String
+    searchFilter: String,
+    onToggleFavorite: (EmojiItem) -> Unit = {},
+    isFavorite: (String) -> Boolean = { false },
 ) {
     val context = LocalContext.current
 
@@ -859,6 +894,8 @@ fun EmojiGrid(
                 ),
             emojis = emojiList,
             onClick = onClick,
+            onToggleFavorite = onToggleFavorite,
+            isFavorite = isFavorite,
             emojiMap = emojiMap,
             currentCategory = currentCategory,
             jumpCategory = jumpCategory
@@ -1174,6 +1211,9 @@ val EmojiAction = Action(
             private val searchText = mutableStateOf("")
             private val searching = mutableStateOf(false)
             private val activeTab = mutableStateOf(EmojiPanelTab.Emoji)
+            private val userSwitchedTab = mutableStateOf(false)
+            private val favorites = mutableStateOf<List<FavoriteGlyph>>(emptyList())
+            private val favoriteToast = mutableStateOf<String?>(null)
 
             @Composable
             override fun windowName(): String {
@@ -1183,6 +1223,23 @@ val EmojiAction = Action(
             @Composable
             override fun WindowContents(keyboardShown: Boolean) {
                 val view = LocalView.current
+                val context = LocalContext.current
+
+                LaunchedEffect(Unit) {
+                    val loaded = context.getFavoriteGlyphs()
+                    favorites.value = loaded
+                    if (loaded.isNotEmpty() && !userSwitchedTab.value) {
+                        activeTab.value = EmojiPanelTab.Favorites
+                    }
+                }
+
+                LaunchedEffect(favoriteToast.value) {
+                    if (favoriteToast.value != null) {
+                        delay(1200L)
+                        favoriteToast.value = null
+                    }
+                }
+
                 val onExit = {
                     manager.closeActionWindow()
                     manager.performHapticAndAudioFeedback(Constants.CODE_SWITCH_ALPHA_SYMBOL, view)
@@ -1193,58 +1250,155 @@ val EmojiAction = Action(
                         manager.performHapticAndAudioFeedback(Constants.CODE_DELETE, view)
                     }
                 }
+                val toggleFav: (FavoriteGlyph) -> Unit = { fav ->
+                    manager.performHapticAndAudioFeedback(Constants.CODE_EMOJI, view)
+                    manager.getLifecycleScope().launch {
+                        val (updated, added) = manager.getContext().toggleFavoriteGlyph(fav)
+                        favorites.value = updated
+                        favoriteToast.value = if (added) "Pinned to ★ Favorites" else "Removed from ★ Favorites"
+                    }
+                }
 
-                when (activeTab.value) {
-                    EmojiPanelTab.Emoji -> {
-                        PersistentEmojiState.emojis.value?.let { emojis ->
-                            EmojiGrid(onClick = {
-                                if(it.category == "ASCII") {
-                                    manager.typeTextSurroundedByWhitespace(it.emoji)
-                                } else {
-                                    manager.typeText(it.emoji)
-                                }
-                                if (!IncognitoMode.isEnabled()) {
-                                    manager.getLifecycleScope().launch {
-                                        manager.getContext().useEmoji(it.emoji)
+                val favSet = remember(favorites.value) { favorites.value.map { it.value }.toSet() }
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    when (activeTab.value) {
+                        EmojiPanelTab.Favorites -> {
+                            FavoritesGlyphGrid(
+                                items = favorites.value,
+                                onSelect = { fav ->
+                                    when (fav.type) {
+                                        FavoriteGlyphType.AsciiEmoji -> {
+                                            manager.typeTextSurroundedByWhitespace(fav.value)
+                                            if (!IncognitoMode.isEnabled()) {
+                                                manager.getLifecycleScope().launch {
+                                                    manager.getContext().useEmoji(fav.value)
+                                                }
+                                            }
+                                        }
+                                        FavoriteGlyphType.Emoji -> {
+                                            manager.typeText(fav.value)
+                                            if (!IncognitoMode.isEnabled()) {
+                                                manager.getLifecycleScope().launch {
+                                                    manager.getContext().useEmoji(fav.value)
+                                                }
+                                            }
+                                        }
+                                        FavoriteGlyphType.Kaomoji,
+                                        FavoriteGlyphType.Symbol -> {
+                                            manager.typeText(fav.value)
+                                        }
                                     }
-                                }
-                                manager.performHapticAndAudioFeedback(Constants.CODE_EMOJI, view)
-                            }, onExit = onExit, onSpace = {
-                                manager.sendCodePointEvent(Constants.CODE_SPACE)
-                                manager.performHapticAndAudioFeedback(Constants.CODE_SPACE, view)
-                            }, onBackspace = onBackspace, emojis = emojis, keyboardShown = keyboardShown, emojiMap = PersistentEmojiState.emojiMap,
-                                isSearching = searching.value, searchFilter = searchText.value)
+                                    manager.performHapticAndAudioFeedback(Constants.CODE_EMOJI, view)
+                                },
+                                onRemove = toggleFav,
+                                leadingNav = if (!keyboardShown) ({ LettersKey(onExit) }) else null,
+                                trailingNav = if (!keyboardShown) ({ BackspaceKey(onBackspace) }) else null,
+                                isSearching = searching.value,
+                                searchFilter = searchText.value,
+                                showBottomBar = !searching.value,
+                            )
+                        }
+                        EmojiPanelTab.Emoji -> {
+                            PersistentEmojiState.emojis.value?.let { emojis ->
+                                EmojiGrid(
+                                    onClick = {
+                                        if(it.category == "ASCII") {
+                                            manager.typeTextSurroundedByWhitespace(it.emoji)
+                                        } else {
+                                            manager.typeText(it.emoji)
+                                        }
+                                        if (!IncognitoMode.isEnabled()) {
+                                            manager.getLifecycleScope().launch {
+                                                manager.getContext().useEmoji(it.emoji)
+                                            }
+                                        }
+                                        manager.performHapticAndAudioFeedback(Constants.CODE_EMOJI, view)
+                                    },
+                                    onExit = onExit,
+                                    onSpace = {
+                                        manager.sendCodePointEvent(Constants.CODE_SPACE)
+                                        manager.performHapticAndAudioFeedback(Constants.CODE_SPACE, view)
+                                    },
+                                    onBackspace = onBackspace,
+                                    emojis = emojis,
+                                    keyboardShown = keyboardShown,
+                                    emojiMap = PersistentEmojiState.emojiMap,
+                                    isSearching = searching.value,
+                                    searchFilter = searchText.value,
+                                    onToggleFavorite = { item ->
+                                        val type = if (item.category == "ASCII") {
+                                            FavoriteGlyphType.AsciiEmoji
+                                        } else {
+                                            FavoriteGlyphType.Emoji
+                                        }
+                                        toggleFav(FavoriteGlyph(type, item.emoji))
+                                    },
+                                    isFavorite = { emoji -> emoji in favSet },
+                                )
+                            }
+                        }
+                        EmojiPanelTab.Kaomoji -> {
+                            TextGlyphGrid(
+                                items = KaomojiItems,
+                                columns = 3,
+                                onSelect = {
+                                    manager.typeText(it.value)
+                                    manager.performHapticAndAudioFeedback(Constants.CODE_EMOJI, view)
+                                },
+                                leadingNav = if (!keyboardShown) ({ LettersKey(onExit) }) else null,
+                                trailingNav = if (!keyboardShown) ({ BackspaceKey(onBackspace) }) else null,
+                                isSearching = searching.value,
+                                searchFilter = searchText.value,
+                                showBottomBar = !searching.value,
+                                favoritedValues = favSet,
+                                onLongPress = { item ->
+                                    toggleFav(FavoriteGlyph(FavoriteGlyphType.Kaomoji, item.value))
+                                },
+                            )
+                        }
+                        EmojiPanelTab.Symbols -> {
+                            TextGlyphGrid(
+                                items = SymbolItems,
+                                columns = 6,
+                                onSelect = {
+                                    manager.typeText(it.value)
+                                    manager.performHapticAndAudioFeedback(Constants.CODE_EMOJI, view)
+                                },
+                                leadingNav = if (!keyboardShown) ({ LettersKey(onExit) }) else null,
+                                trailingNav = if (!keyboardShown) ({ BackspaceKey(onBackspace) }) else null,
+                                isSearching = searching.value,
+                                searchFilter = searchText.value,
+                                showBottomBar = !searching.value,
+                                favoritedValues = favSet,
+                                onLongPress = { item ->
+                                    toggleFav(FavoriteGlyph(FavoriteGlyphType.Symbol, item.value))
+                                },
+                            )
                         }
                     }
-                    EmojiPanelTab.Kaomoji -> {
-                        TextGlyphGrid(
-                            items = KaomojiItems,
-                            columns = 3,
-                            onSelect = {
-                                manager.typeText(it.value)
-                                manager.performHapticAndAudioFeedback(Constants.CODE_EMOJI, view)
-                            },
-                            leadingNav = if (!keyboardShown) ({ LettersKey(onExit) }) else null,
-                            trailingNav = if (!keyboardShown) ({ BackspaceKey(onBackspace) }) else null,
-                            isSearching = searching.value,
-                            searchFilter = searchText.value,
-                            showBottomBar = !searching.value,
-                        )
-                    }
-                    EmojiPanelTab.Symbols -> {
-                        TextGlyphGrid(
-                            items = SymbolItems,
-                            columns = 6,
-                            onSelect = {
-                                manager.typeText(it.value)
-                                manager.performHapticAndAudioFeedback(Constants.CODE_EMOJI, view)
-                            },
-                            leadingNav = if (!keyboardShown) ({ LettersKey(onExit) }) else null,
-                            trailingNav = if (!keyboardShown) ({ BackspaceKey(onBackspace) }) else null,
-                            isSearching = searching.value,
-                            searchFilter = searchText.value,
-                            showBottomBar = !searching.value,
-                        )
+
+                    AnimatedVisibility(
+                        visible = favoriteToast.value != null,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 52.dp)
+                    ) {
+                        favoriteToast.value?.let { msg ->
+                            Surface(
+                                color = LocalKeyboardScheme.current.keyboardPress,
+                                contentColor = LocalKeyboardScheme.current.onKeyboardContainer,
+                                shape = RoundedCornerShape(16.dp),
+                            ) {
+                                Text(
+                                    text = msg,
+                                    style = Typography.SmallMl,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1262,6 +1416,7 @@ val EmojiAction = Action(
                         Row(
                             modifier = Modifier
                                 .weight(1.0f)
+                                .horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1274,11 +1429,16 @@ val EmojiAction = Action(
                                     contentColor = if (selected) MaterialTheme.colorScheme.onPrimary
                                     else LocalKeyboardScheme.current.onKeyboardContainer,
                                     shape = RoundedCornerShape(16.dp),
-                                    onClick = { activeTab.value = tab }
+                                    onClick = {
+                                        userSwitchedTab.value = true
+                                        activeTab.value = tab
+                                    }
                                 ) {
                                     Text(
                                         text = tab.label,
                                         style = Typography.SmallMl,
+                                        maxLines = 1,
+                                        softWrap = false,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                     )
                                 }
