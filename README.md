@@ -20,6 +20,18 @@
   <img src="docs/screenshots/harf-learn-typing.png" width="320" alt="Learn typing style screen for WhatsApp, Telegram, Discord, SwiftKey, and plain text exports" />
 </p>
 
+### Tap-and-hold shortcuts
+
+Hold any shortcut key and slide left one slot — the action is always alone on the left. Hold `.` for the punctuation tray (or flick left/right for `!` / `?`).
+
+| Undo (hold `Z`) | Cut (hold `X`) | Copy (hold `C`) | Paste (hold `V`) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/shortcut-z.png" height="130" alt="Hold Z popup with Undo on the left slot" /> | <img src="docs/screenshots/shortcut-x.png" height="130" alt="Hold X popup with Cut on the left slot" /> | <img src="docs/screenshots/shortcut-c.png" height="130" alt="Hold C popup with Copy on the left slot" /> | <img src="docs/screenshots/shortcut-v.png" height="130" alt="Hold V popup with Paste on the left slot" /> |
+
+| Redo (hold `Y`) | Select All (hold `A`) | Punctuation tray (hold `.`) |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/shortcut-y.png" height="165" alt="Hold Y popup with Redo on the left slot" /> | <img src="docs/screenshots/shortcut-a.png" height="165" alt="Hold A popup with Select All on the left slot" /> | <img src="docs/screenshots/shortcut-period.png" height="165" alt="Hold period punctuation tray popup" /> |
+
 ## What Harf changes over stock FUTO Keyboard
 
 ### Features
