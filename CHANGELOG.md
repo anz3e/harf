@@ -2,6 +2,11 @@
 
 All notable changes to Harf Keyboard are documented here.
 
+## [Unreleased]
+
+### Changed
+- **Auto-space after `:`, `;`, closing punctuation, and Urdu punctuation:** cleared `symbols_optionally_preceded_by_space` in `default.xml` so `:` and `;` swap and insert a trailing space just like `.` even after swiped/suggested words (while still preserving `10:30` digits and `https://` schemas), added `…`, `”`, `»`, `›`, `—`, `–`, and added `spacing-and-punctuations/ur.xml` for Urdu `۔`, `،`, `؟`, and `؛`.
+
 ## [0.34] - 2026-12-19
 
 ### Added
