@@ -12,7 +12,8 @@ enum class License {
     GPL_V2,
     Proprietary,
     PublicDomain,
-    PublicDomainClearflow
+    PublicDomainClearflow,
+    FUTOModelWeights1_0
 }
 
 @Suppress("HardCodedStringLiteral")
@@ -1153,4 +1154,12 @@ In jurisdictions where this is not legally possible, the copyright holder grants
 No copyright is claimed. This work may be freely reproduced, distributed, transmitted, modified, built upon, or otherwise used by anyone for any lawful purpose."""
 
     License.PublicDomainClearflow -> """The ClearFlow layout is public information and not subject to any intellectual property restrictions. Please feel free to implement it."""
+
+    // Read the full terms from the vendored model folder so the text shown in the app always
+    // matches the weights that ship in the APK.
+    License.FUTOModelWeights1_0 -> try {
+        context.assets.open("futo-swipe/LICENSE.md").bufferedReader().use { it.readText() }
+    } catch (e: Exception) {
+        "FUTO Model Weights License 1.0. Full terms: https://huggingface.co/futo-org/futo-swipe/blob/main/LICENSE.md"
+    }
 }

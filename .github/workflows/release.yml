@@ -1,0 +1,178 @@
+name: Release APK
+
+# Builds a signed release APK and publishes it as a GitHub release.
+#
+# Runs when a version tag like v0.34 is pushed, or by hand from the Actions tab.
+# Needs four repository secrets (Settings > Secrets and variables > Actions):
+#   HARF_KEYSTORE_BASE64   the release keystore (.jks) encoded with `base64 -w0`
+#   HARF_KEYSTORE_PASSWORD the keystore password
+#   HARF_KEY_ALIAS         the key alias inside the keystore
+#   HARF_KEY_PASSWORD      the key password
+# The keystore only ever exists on the runner for the length of the job. See FORK.md section 4.
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, for example v0.34 (created on the selected branch if it does not exist)'
+        required: true
+      version_code:
+        description: 'Android versionCode override (leave empty to derive it from the tag)'
+        required: false
+      prerelease:
+        description: 'Mark as a pre-release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      VERSION_CODE_OVERRIDE: ${{ github.event.inputs.version_code }}
+      PRERELEASE_INPUT: ${{ github.event.inputs.prerelease }}
+    steps:
+      - name: Check signing secrets are set
+        env:
+          KS: ${{ secrets.HARF_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.HARF_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.HARF_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.HARF_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$KS" ] || missing="$missing HARF_KEYSTORE_BASE64"
+          [ -n "$KS_PASS" ] || missing="$missing HARF_KEYSTORE_PASSWORD"
+          [ -n "$ALIAS" ] || missing="$missing HARF_KEY_ALIAS"
+          [ -n "$KEY_PASS" ] || missing="$missing HARF_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing. Releases are never signed with the debug key."
+            exit 1
+          fi
+
+      - name: Work out version
+        id: version
+        run: |
+          case "$TAG" in
+            v*) ;;
+            *) echo "::error::Tag '$TAG' must start with v, for example v0.34"; exit 1 ;;
+          esac
+          ver="${TAG#v}"
+          if [ -n "$VERSION_CODE_OVERRIDE" ]; then
+            code="$VERSION_CODE_OVERRIDE"
+          elif echo "$ver" | grep -Eq '^[0-9]+\.[0-9]+'; then
+            # vX.Y -> 1000 + X*1000 + Y, matching the local scheme (harf-0.5 was 1005).
+            major="$(echo "$ver" | cut -d. -f1)"
+            minor="$(echo "$ver" | cut -d. -f2 | grep -Eo '^[0-9]+')"
+            if [ "$minor" -ge 1000 ]; then
+              echo "::error::Minor version $minor is too large for the versionCode scheme; pass version_code."
+              exit 1
+            fi
+            code=$(( 1000 + major * 1000 + minor ))
+          else
+            echo "::error::Cannot derive a versionCode from '$TAG'; run by hand with version_code."
+            exit 1
+          fi
+          echo "$code" | grep -Eq '^[0-9]+$' || { echo "::error::version_code '$code' is not a whole number"; exit 1; }
+          pre=false
+          case "$ver" in *-*) pre=true ;; esac
+          [ "$PRERELEASE_INPUT" = "true" ] && pre=true
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          echo "name=harf-$ver" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "pre=$pre" >> "$GITHUB_OUTPUT"
+          echo "Version name harf-$ver, version code $code, pre-release $pre"
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install NDK, CMake and platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "ndk;28.2.13676358" "cmake;3.22.1" "platforms;android-35" > /dev/null
+
+      - name: Write signing config
+        env:
+          KS: ${{ secrets.HARF_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.HARF_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.HARF_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.HARF_KEY_PASSWORD }}
+        run: |
+          mkdir -p keystore
+          printf '%s' "$KS" | base64 --decode > keystore/release.jks
+          {
+            echo "storeFile=keystore/release.jks"
+            echo "storePassword=$KS_PASS"
+            echo "keyAlias=$ALIAS"
+            echo "keyPassword=$KEY_PASS"
+          } > keystore.properties
+
+      - name: Build signed release APK
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: ./gradlew assembleUnstableRelease --console=plain
+
+      - name: Remove signing config
+        if: always()
+        run: rm -rf keystore keystore.properties
+
+      - name: Check and rename APK
+        id: apk
+        run: |
+          apk="$(ls build/outputs/apk/unstable/release/*-unstable-release.apk | head -n 1)"
+          [ -f "$apk" ] || { echo "::error::No release APK was built"; exit 1; }
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          "$bt/apksigner" verify --print-certs "$apk"
+          if "$bt/aapt2" dump permissions "$apk" | grep -q 'android.permission.INTERNET'; then
+            echo "::error::The APK requests the INTERNET permission, which Harf must not (FORK.md checklist)."
+            exit 1
+          fi
+          out="harf-${{ steps.version.outputs.ver }}.apk"
+          cp "$apk" "$out"
+          sha256sum "$out" > "$out.sha256"
+          echo "file=$out" >> "$GITHUB_OUTPUT"
+
+      - name: Release notes from CHANGELOG
+        run: |
+          ver="${{ steps.version.outputs.ver }}"
+          awk -v v="$ver" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "Harf $ver. See CHANGELOG.md for details." > notes.md
+          fi
+          {
+            echo
+            echo "---"
+            echo "Install the APK below. It installs beside official FUTO Keyboard builds."
+            echo "Harf is a modified fork of FUTO Keyboard, shared free and non-commercially under the FUTO Source First License."
+            echo "Swipe typing is powered by FUTO Swipe."
+          } >> notes.md
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          args=(--title "Harf ${{ steps.version.outputs.ver }}" --notes-file notes.md --target "$GITHUB_SHA")
+          [ "${{ steps.version.outputs.pre }}" = "true" ] && args+=(--prerelease)
+          gh release create "$TAG" "${{ steps.apk.outputs.file }}" "${{ steps.apk.outputs.file }}.sha256" "${args[@]}"

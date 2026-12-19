@@ -2,6 +2,12 @@
 
 All notable changes to Harf Keyboard are documented here.
 
+## [Unreleased]
+
+### Added
+- **FUTO Swipe credit:** Credits now lists "Swipe typing powered by FUTO Swipe" with the full FUTO Model Weights License, as that license requires before the app is shared.
+- **Automatic GitHub releases:** pushing a `v*` tag builds a signed APK and publishes it as a release (needs the signing secrets, see `FORK.md` section 4).
+
 ## [0.33] - 2026-12-19
 
 ### Changed

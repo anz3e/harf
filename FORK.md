@@ -41,6 +41,8 @@ Paths are relative to the repo root.
 | `java/unstable/res/values/strings-appname.xml` | app/spell-checker names renamed to Harf Keyboard | identify it in the app drawer |
 | `.gitignore` | adds `keystore/`, `*.jks`, `.kotlin/` | never commit the signing key or build caches |
 | `keystore.properties` | untracked local signing config pointing at `keystore/*.jks` | release signing |
+| `.github/workflows/release.yml` | builds a signed `assembleUnstableRelease` APK on a `v*` tag and publishes it as a GitHub release; signing comes only from repository secrets | automatic releases without the PC |
+| `java/src/.../credits/ThirdPartyList.kt`, `License.kt` | adds a "FUTO Swipe" entry ("Swipe typing powered by FUTO Swipe") at the top of Credits, showing the full FUTO Model Weights License 1.0 read from `java/assets/futo-swipe/LICENSE.md` | the swipe weights' license requires a visible notice to end users before the app is shared; keep it if you touch Credits |
 
 ### Layouts (`java/assets/layouts`, vendored)
 
@@ -151,6 +153,19 @@ VERSION_CODE=1005 VERSION_NAME=harf-0.5 ./gradlew assembleUnstableRelease
 - The repo is a shallow clone, so `git describe` fails and `VERSION_CODE` / `VERSION_NAME` must be
   set explicitly, otherwise the build falls back to version code `-1`.
 - Output: `build/outputs/apk/unstable/release/*-unstable-release.apk`.
+
+### Releases on GitHub
+
+`.github/workflows/release.yml` publishes a release when a tag like `v0.34` is pushed (or by hand
+from the Actions tab). It needs four repository secrets: `HARF_KEYSTORE_BASE64` (the keystore from
+`keystore/`, encoded with `base64 -w0`), `HARF_KEYSTORE_PASSWORD`, `HARF_KEY_ALIAS` and
+`HARF_KEY_PASSWORD`. Without them the job stops; it never falls back to the debug key.
+
+- Version name is `harf-X.Y`; version code is `1000 + X*1000 + Y` (so `v0.34` is `1034`). Android
+  refuses to install over a higher version code, so pass `version_code` on a manual run if a local
+  build used a higher one.
+- Release notes come from the matching `## [X.Y]` section of `CHANGELOG.md`.
+- The job fails if the APK requests `INTERNET` and prints the signing certificate for checking.
 
 ## 5. One-time device setup
 

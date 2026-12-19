@@ -13,6 +13,14 @@ typealias TP = ThirdPartyItem
 
 @Suppress("HardCodedStringLiteral")
 val ThirdPartyList: List<ThirdPartyItem> = listOf(
+    // Harf: required attribution under the FUTO Model Weights License 1.0 (see FORK.md).
+    TP(
+        "FUTO Swipe",
+        "Swipe typing powered by FUTO Swipe",
+        "https://huggingface.co/futo-org/futo-swipe",
+        "Copyright (c) FUTO Holdings, Inc.",
+        License.FUTOModelWeights1_0
+    ),
     TP(
         "AOSP LatinIME",
         "Keyboard based on AOSP LatinIME",
