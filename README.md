@@ -5,6 +5,21 @@
 
 **100% offline — no `INTERNET` permission, no telemetry, no cloud sync; no data ever leaves your device.** Built on the FUTO Keyboard engine with SwiftKey-inspired layouts and gestures, while keeping all upstream FUTO languages available.
 
+## Screenshots
+
+| Harf QWERTY (hints & merged toolbar) | Harf 123 (symbols & numpad) |
+| :---: | :---: |
+| <img src="docs/screenshots/harf-qwerty.png" width="380" alt="Harf QWERTY layout with digit and symbol hints and merged action toolbar" /> | <img src="docs/screenshots/harf-123.png" width="380" alt="Harf 123 9-column symbol grid with right-hand numpad" /> |
+
+| Harf Urdu (4-row phonetic & built-in dictionary) | Kaomoji & Symbols drawer |
+| :---: | :---: |
+| <img src="docs/screenshots/harf-urdu.png" width="380" alt="Harf Urdu 4-row phonetic layout with live Urdu dictionary suggestions" /> | <img src="docs/screenshots/harf-kaomoji.png" width="380" alt="Emoji, Kaomoji, and Symbols drawer tabs" /> |
+
+<p align="center">
+  <strong>On-device typing-style learner (100% offline chat-export import)</strong><br /><br />
+  <img src="docs/screenshots/harf-learn-typing.png" width="320" alt="Learn typing style screen for WhatsApp, Telegram, Discord, SwiftKey, and plain text exports" />
+</p>
+
 ## What Harf changes over stock FUTO Keyboard
 
 ### Features
