@@ -114,11 +114,14 @@ import org.futo.inputmethod.latin.uix.EmojiTracker.resetRecentEmojis
 import org.futo.inputmethod.latin.uix.EmojiTracker.toggleFavoriteGlyph
 import org.futo.inputmethod.latin.uix.EmojiTracker.useEmoji
 import org.futo.inputmethod.latin.uix.FavoriteGlyph
+import org.futo.inputmethod.latin.uix.FavoriteGlyphLimit
 import org.futo.inputmethod.latin.uix.FavoriteGlyphType
+import org.futo.inputmethod.latin.uix.FavoriteToggleStatus
 import org.futo.inputmethod.latin.uix.LocalKeyboardScheme
 import org.futo.inputmethod.latin.uix.LocalManager
 import org.futo.inputmethod.latin.uix.PersistentActionState
 import org.futo.inputmethod.latin.uix.SettingsKey
+import org.futo.inputmethod.latin.uix.isDeviceLocked
 import org.futo.inputmethod.latin.uix.actions.emoji.EmojiItem
 import org.futo.inputmethod.latin.uix.actions.emoji.EmojiPanelTab
 import org.futo.inputmethod.latin.uix.actions.emoji.EmojiView
@@ -972,6 +975,8 @@ class PersistentEmojiState : PersistentActionState {
     companion object {
         var emojis: MutableState<List<EmojiItem>?> = mutableStateOf(null)
         var emojiMap: HashMap<String, EmojiItem> = HashMap()
+        val favoriteGlyphs: MutableState<List<FavoriteGlyph>> = mutableStateOf(emptyList())
+        var favoritesLoaded: Boolean = false
 
         // Language name to translations
         private val loadedTranslations: HashMap<String, EmojiTranslations> = hashMapOf()
@@ -1201,6 +1206,8 @@ val EmojiAction = Action(
     persistentState = { manager ->
         val state = PersistentEmojiState()
         manager.getLifecycleScope().launch {
+            PersistentEmojiState.favoriteGlyphs.value = manager.getContext().getFavoriteGlyphs()
+            PersistentEmojiState.favoritesLoaded = true
             PersistentEmojiState.loadEmojis(manager.getContext())
         }
 
@@ -1210,10 +1217,13 @@ val EmojiAction = Action(
         object : ActionWindow() {
             private val searchText = mutableStateOf("")
             private val searching = mutableStateOf(false)
-            private val activeTab = mutableStateOf(EmojiPanelTab.Emoji)
+            private val activeTab = mutableStateOf(
+                if (PersistentEmojiState.favoriteGlyphs.value.isNotEmpty()) EmojiPanelTab.Favorites
+                else EmojiPanelTab.Emoji
+            )
             private val userSwitchedTab = mutableStateOf(false)
-            private val favorites = mutableStateOf<List<FavoriteGlyph>>(emptyList())
-            private val favoriteToast = mutableStateOf<String?>(null)
+            private val favoriteToast = mutableStateOf<Pair<Int, String>?>(null)
+            private var toastSeq = 0
 
             @Composable
             override fun windowName(): String {
@@ -1224,16 +1234,26 @@ val EmojiAction = Action(
             override fun WindowContents(keyboardShown: Boolean) {
                 val view = LocalView.current
                 val context = LocalContext.current
+                val locales = remember { manager.getActiveLocales() }
 
                 LaunchedEffect(Unit) {
-                    val loaded = context.getFavoriteGlyphs()
-                    favorites.value = loaded
-                    if (loaded.isNotEmpty() && !userSwitchedTab.value) {
-                        activeTab.value = EmojiPanelTab.Favorites
+                    if (!PersistentEmojiState.favoritesLoaded) {
+                        val loaded = context.getFavoriteGlyphs()
+                        PersistentEmojiState.favoriteGlyphs.value = loaded
+                        PersistentEmojiState.favoritesLoaded = true
+                        if (loaded.isNotEmpty() && !userSwitchedTab.value) {
+                            activeTab.value = EmojiPanelTab.Favorites
+                        }
                     }
                 }
 
-                LaunchedEffect(favoriteToast.value) {
+                LaunchedEffect(searching.value, activeTab.value, locales) {
+                    if (searching.value && activeTab.value == EmojiPanelTab.Favorites) {
+                        locales.forEach { PersistentEmojiState.loadTranslationsForLanguage(context, it) }
+                    }
+                }
+
+                LaunchedEffect(favoriteToast.value?.first) {
                     if (favoriteToast.value != null) {
                         delay(1200L)
                         favoriteToast.value = null
@@ -1251,21 +1271,58 @@ val EmojiAction = Action(
                     }
                 }
                 val toggleFav: (FavoriteGlyph) -> Unit = { fav ->
-                    manager.performHapticAndAudioFeedback(Constants.CODE_EMOJI, view)
-                    manager.getLifecycleScope().launch {
-                        val (updated, added) = manager.getContext().toggleFavoriteGlyph(fav)
-                        favorites.value = updated
-                        favoriteToast.value = if (added) "Pinned to ★ Favorites" else "Removed from ★ Favorites"
+                    val ctx = manager.getContext()
+                    if (!ctx.isDeviceLocked) {
+                        manager.performHapticAndAudioFeedback(Constants.CODE_EMOJI, view)
+                        manager.getLifecycleScope().launch {
+                            val result = ctx.toggleFavoriteGlyph(fav) ?: return@launch
+                            PersistentEmojiState.favoriteGlyphs.value = result.items
+                            PersistentEmojiState.favoritesLoaded = true
+                            val msg = when (result.status) {
+                                FavoriteToggleStatus.Added -> "Pinned to ★ Favorites"
+                                FavoriteToggleStatus.Removed -> "Removed from ★ Favorites"
+                                FavoriteToggleStatus.Full -> "★ Favorites full (max $FavoriteGlyphLimit)"
+                            }
+                            favoriteToast.value = (++toastSeq) to msg
+                        }
                     }
                 }
 
-                val favSet = remember(favorites.value) { favorites.value.map { it.value }.toSet() }
+                val favoritesList = PersistentEmojiState.favoriteGlyphs.value
+                val favSet = remember(favoritesList) { favoritesList.map { it.value }.toSet() }
+                val favoriteEmojiTranslations = if (searching.value && activeTab.value == EmojiPanelTab.Favorites) {
+                    PersistentEmojiState.getTranslationForLocales(locales)
+                } else {
+                    null
+                }
+                val favoriteEmojiKeywords = remember(favoriteEmojiTranslations) {
+                    { fav: FavoriteGlyph ->
+                        if (fav.type == FavoriteGlyphType.Emoji || fav.type == FavoriteGlyphType.AsciiEmoji) {
+                            val v = fav.value
+                            val stripped = v.stripVariationSelector16()
+                            val translated = favoriteEmojiTranslations?.let {
+                                it.emojiToNames[v]?.names
+                                    ?: it.emojiToNames[stripped]?.names
+                                    ?: it.emojiToNames[v + "\uFE0F"]?.names
+                            }
+                            val fallbackDesc = PersistentEmojiState.emojiMap[v]?.description
+                                ?: PersistentEmojiState.emojiMap[stripped]?.description
+                            when {
+                                translated != null -> translated
+                                fallbackDesc != null -> listOf(fallbackDesc)
+                                else -> emptyList()
+                            }
+                        } else {
+                            emptyList()
+                        }
+                    }
+                }
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     when (activeTab.value) {
                         EmojiPanelTab.Favorites -> {
                             FavoritesGlyphGrid(
-                                items = favorites.value,
+                                items = favoritesList,
                                 onSelect = { fav ->
                                     when (fav.type) {
                                         FavoriteGlyphType.AsciiEmoji -> {
@@ -1297,6 +1354,7 @@ val EmojiAction = Action(
                                 isSearching = searching.value,
                                 searchFilter = searchText.value,
                                 showBottomBar = !searching.value,
+                                extraKeywords = favoriteEmojiKeywords,
                             )
                         }
                         EmojiPanelTab.Emoji -> {
@@ -1386,7 +1444,7 @@ val EmojiAction = Action(
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 52.dp)
                     ) {
-                        favoriteToast.value?.let { msg ->
+                        favoriteToast.value?.let { (_, msg) ->
                             Surface(
                                 color = LocalKeyboardScheme.current.keyboardPress,
                                 contentColor = LocalKeyboardScheme.current.onKeyboardContainer,

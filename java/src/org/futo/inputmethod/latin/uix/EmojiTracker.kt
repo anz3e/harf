@@ -31,6 +31,17 @@ data class FavoriteGlyph(
     val value: String,
 )
 
+enum class FavoriteToggleStatus {
+    Added,
+    Removed,
+    Full,
+}
+
+data class FavoriteToggleResult(
+    val items: List<FavoriteGlyph>,
+    val status: FavoriteToggleStatus,
+)
+
 internal fun parseFavoriteGlyphs(raw: String): List<FavoriteGlyph> {
     if (raw.isEmpty()) return emptyList()
     return raw.split(FAVORITE_RECORD_SEP)
@@ -42,26 +53,37 @@ internal fun parseFavoriteGlyphs(raw: String): List<FavoriteGlyph> {
             if (value.isBlank()) return@mapNotNull null
             FavoriteGlyph(type, value)
         }
-        .distinct()
+        .distinctBy { it.value }
         .take(FavoriteGlyphLimit)
 }
 
 internal fun serializeFavoriteGlyphs(items: List<FavoriteGlyph>): String =
-    items.distinct()
+    items.distinctBy { it.value }
         .take(FavoriteGlyphLimit)
         .joinToString(FAVORITE_RECORD_SEP) { "${it.type.code}$FAVORITE_FIELD_SEP${it.value}" }
 
 internal fun toggleFavoriteGlyphInList(
     items: List<FavoriteGlyph>,
     item: FavoriteGlyph,
-): Pair<List<FavoriteGlyph>, Boolean> {
-    val exists = items.any { it == item }
-    val updated = if (exists) {
-        items.filterNot { it == item }
-    } else {
-        (items + item).distinct().take(FavoriteGlyphLimit)
+): FavoriteToggleResult {
+    val exists = items.any { it.value == item.value }
+    if (exists) {
+        return FavoriteToggleResult(
+            items = items.filterNot { it.value == item.value },
+            status = FavoriteToggleStatus.Removed,
+        )
     }
-    return updated to !exists
+    val deduped = items.distinctBy { it.value }
+    if (deduped.size >= FavoriteGlyphLimit) {
+        return FavoriteToggleResult(
+            items = deduped.take(FavoriteGlyphLimit),
+            status = FavoriteToggleStatus.Full,
+        )
+    }
+    return FavoriteToggleResult(
+        items = deduped + item,
+        status = FavoriteToggleStatus.Added,
+    )
 }
 
 object EmojiTracker {
@@ -102,13 +124,14 @@ object EmojiTracker {
         return parseFavoriteGlyphs(getSetting(favoriteGlyphsKey, ""))
     }
 
-    suspend fun Context.toggleFavoriteGlyph(item: FavoriteGlyph): Pair<List<FavoriteGlyph>, Boolean> {
-        if (isDeviceLocked) return emptyList<FavoriteGlyph>() to false
-        var result: Pair<List<FavoriteGlyph>, Boolean> = emptyList<FavoriteGlyph>() to false
+    suspend fun Context.toggleFavoriteGlyph(item: FavoriteGlyph): FavoriteToggleResult? {
+        if (isDeviceLocked) return null
+        var result: FavoriteToggleResult? = null
         dataStore.edit { ds ->
             val current = parseFavoriteGlyphs(ds[favoriteGlyphsKey] ?: "")
-            result = toggleFavoriteGlyphInList(current, item)
-            ds[favoriteGlyphsKey] = serializeFavoriteGlyphs(result.first)
+            val toggled = toggleFavoriteGlyphInList(current, item)
+            ds[favoriteGlyphsKey] = serializeFavoriteGlyphs(toggled.items)
+            result = toggled
         }
         return result
     }

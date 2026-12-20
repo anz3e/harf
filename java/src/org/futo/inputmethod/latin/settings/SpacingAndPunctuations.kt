@@ -121,23 +121,26 @@ internal data class ParsedData(
         fun buildCandidateList(locale: Locale, isSw600dp: Boolean): List<String> {
             val candidates = mutableListOf<String>()
             val language = locale.language
+            val script = locale.script.takeIf { it.isNotEmpty() }
             val region = locale.country.takeIf { it.isNotEmpty() }
 
-            // Full tag with region (e.g., "fr-rCA")
-            val fullTag = if (region != null) "${language}-r${region}" else language
+            // Script-qualified locales (e.g., "ur_Latn") must not fall back to bare language
+            // ("ur.xml") or Roman Urdu would inherit Arabic full stop "۔" and Urdu punctuation.
+            val baseLang = if (script != null) "${language}_${script}" else language
+            val fullTag = if (region != null) "${baseLang}-r${region}" else baseLang
 
             // 1. With sw600dp qualifier (most specific)
             if (isSw600dp) {
                 candidates.add("$fullTag-sw600dp")
                 if (region != null) {
-                    candidates.add("${language}-sw600dp")
+                    candidates.add("${baseLang}-sw600dp")
                 }
             }
 
             // 2. Without sw600dp
             candidates.add(fullTag)
             if (region != null) {
-                candidates.add(language)
+                candidates.add(baseLang)
             }
 
             // 3. Fallbacks

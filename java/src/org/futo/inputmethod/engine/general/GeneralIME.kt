@@ -372,11 +372,19 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         }
 
         inputLogic.mConnection.send()
-        helper.updateEditorHasText(
-            inputLogic.mConnection.hasText(),
-            inputLogic.mConnection.hasSelection()
-        )
-        if (event.mCodePoint == Constants.CODE_ENTER || event.mKeyCode == KeyEvent.KEYCODE_ENTER) {
+        val isEnter = event.mCodePoint == Constants.CODE_ENTER || event.mKeyCode == KeyEvent.KEYCODE_ENTER
+        val mayHaveClearedText = event.mKeyCode == Constants.CODE_DELETE
+            || event.eventType == Event.EVENT_TYPE_DOWN_UP_KEYEVENT
+            || isEnter
+        if (mayHaveClearedText) {
+            helper.updateEditorHasText(
+                inputLogic.mConnection.hasText(),
+                inputLogic.mConnection.hasSelection()
+            )
+        } else if (inputTransaction?.didAffectContents() == true) {
+            helper.updateEditorHasText(hasText = true, hasSelection = false)
+        }
+        if (isEnter) {
             helper.onEnterPressed()
         }
 

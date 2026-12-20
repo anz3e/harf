@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -65,13 +66,30 @@ fun AndroidTextInput(allowPredictions: Boolean = true, customOptions: Set<String
             .fillMaxWidth()
             .padding(16.dp))
 
+        DisposableEffect(editText) {
+            onDispose {
+                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE)
+                        as InputMethodManager
+                imm.hideSoftInputFromWindow(editText.windowToken, 0)
+            }
+        }
+
         LaunchedEffect(Unit) {
             delay(50L)
             editText.requestFocus()
             if(autoshow) {
                 val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE)
                         as InputMethodManager
-                imm.showSoftInput(editText, InputMethodManager.SHOW_IMPLICIT)
+                editText.post {
+                    imm.showSoftInput(editText, InputMethodManager.SHOW_IMPLICIT)
+                }
+                delay(150L)
+                if (!editText.hasWindowFocus()) {
+                    editText.requestFocus()
+                    editText.post {
+                        imm.showSoftInput(editText, InputMethodManager.SHOW_IMPLICIT)
+                    }
+                }
             }
         }
     }

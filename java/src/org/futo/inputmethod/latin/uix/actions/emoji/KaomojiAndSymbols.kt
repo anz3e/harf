@@ -37,7 +37,10 @@ import org.futo.inputmethod.latin.uix.AutoFitText
 import org.futo.inputmethod.latin.uix.FavoriteGlyph
 import org.futo.inputmethod.latin.uix.FavoriteGlyphType
 import org.futo.inputmethod.latin.uix.LocalKeyboardScheme
+import org.futo.inputmethod.latin.uix.theme.LocalCompatEmojiFamily
+import org.futo.inputmethod.latin.uix.theme.LocalCompatEmojiTypeface
 import org.futo.inputmethod.latin.uix.theme.Typography
+import org.futo.inputmethod.latin.uix.theme.emojiNeedsCompat
 
 enum class EmojiPanelTab(val label: String) {
     Favorites("★"),
@@ -50,11 +53,13 @@ internal fun filterFavoriteGlyphs(
     items: List<FavoriteGlyph>,
     isSearching: Boolean,
     query: String,
+    extraKeywords: (FavoriteGlyph) -> List<String> = { emptyList() },
 ): List<FavoriteGlyph> {
     val trimmed = query.trim().lowercase()
     if (!isSearching || trimmed.isEmpty()) return items
     return items.filter { fav ->
         fav.value.lowercase().contains(trimmed) ||
+            extraKeywords(fav).any { it.lowercase().contains(trimmed) } ||
             KaomojiItems.any { it.value == fav.value && (it.keywords.lowercase().contains(trimmed) || it.category.lowercase().contains(trimmed)) } ||
             SymbolItems.any { it.value == fav.value && (it.keywords.lowercase().contains(trimmed) || it.category.lowercase().contains(trimmed)) }
     }
@@ -413,14 +418,17 @@ fun FavoritesGlyphGrid(
     isSearching: Boolean,
     searchFilter: String,
     showBottomBar: Boolean,
+    extraKeywords: (FavoriteGlyph) -> List<String> = { emptyList() },
 ) {
-    val filtered = remember(items, isSearching, searchFilter) {
-        filterFavoriteGlyphs(items, isSearching, searchFilter)
+    val filtered = remember(items, isSearching, searchFilter, extraKeywords) {
+        filterFavoriteGlyphs(items, isSearching, searchFilter, extraKeywords)
     }
 
     val containerBg = LocalKeyboardScheme.current.keyboardContainer
     val tileBg = LocalKeyboardScheme.current.keyboardSurface
     val textColor = LocalKeyboardScheme.current.onKeyboardContainer
+    val compatFamily = LocalCompatEmojiFamily.current
+    val emojiTypeface = LocalCompatEmojiTypeface.current
 
     Column {
         Box(
@@ -482,9 +490,15 @@ fun FavoritesGlyphGrid(
                                     )
                                 )
                             } else {
+                                val family = if (item.type == FavoriteGlyphType.Emoji && emojiNeedsCompat(item.value, emojiTypeface)) {
+                                    compatFamily
+                                } else {
+                                    null
+                                }
                                 Text(
                                     text = item.value,
                                     color = textColor,
+                                    fontFamily = family,
                                     fontSize = if (item.type == FavoriteGlyphType.Emoji) 22.sp else 20.sp,
                                     maxLines = 1,
                                 )

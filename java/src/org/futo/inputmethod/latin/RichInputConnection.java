@@ -1229,8 +1229,6 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      */
     public boolean hasText() {
         if (mComposingText.length() > 0) return true;
-        if (mCommittedTextBeforeComposingText.length() > 0) return true;
-        if (mExpectedSelStart > 0 || mExpectedSelEnd > 0) return true;
         final CharSequence before = getTextBeforeCursorAndDetectLaggyConnection(
                 OPERATION_GET_TEXT_BEFORE_CURSOR,
                 SLOW_INPUT_CONNECTION_ON_PARTIAL_RELOAD_MS,

@@ -98,6 +98,19 @@ class SpacingAndPunctuationsXmlTest {
     }
 
     @Test
+    fun romanUrduDoesNotInheritUrduScriptXml() {
+        val urLatn = Locale.forLanguageTag("ur-Latn")
+        val candidates = ParsedData.buildCandidateList(urLatn, isSw600dp = false)
+        assertEquals(listOf("ur_Latn", "default"), candidates)
+        assertFalse("ur_Latn must never fall back to bare ur.xml", candidates.contains("ur"))
+
+        val sp = loadForLocale(urLatn)
+        assertTrue(sp.isSentenceSeparator('.'.code))
+        assertFalse(sp.isSentenceSeparator('۔'.code))
+        assertEquals(". ", sp.sentenceSeparatorAndSpace)
+    }
+
+    @Test
     fun frenchPrecedingSpaceRulesRemainIntact() {
         val sp = loadForLocale(Locale.FRANCE)
         for (ch in listOf(';', ':', '!', '?')) {
