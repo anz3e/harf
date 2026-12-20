@@ -2,7 +2,7 @@
 
 All notable changes to Harf Keyboard are documented here.
 
-## [Unreleased]
+## [0.35] - 2026-12-21
 
 ### Added
 - **Emoji panel `★` Favorites tab (#5):** unified Favorites tab first in the emoji drawer (`★ | Emoji | Kaomoji | Symbols`) that auto-opens when non-empty and stores up to 120 favorite emojis, ASCII emotes, kaomoji, and symbols in DataStore (cached in `PersistentEmojiState` for instant open). Long-press any cell to pin/unpin (or tap the star inside the skin-tone popup for toneable emojis); mixed 6-column grid gives kaomoji/ASCII wider cells and emoji/symbols single cells, supports searching pinned emojis by translated name, and uses the compat emoji font when needed.
