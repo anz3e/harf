@@ -40,10 +40,10 @@ Hold any shortcut key and slide left one slot — the action is always alone on 
 - **Compact layouts (`Harf QWERTY`, `Harf Urdu`, `Harf 123`, `Harf Symbols`):** SwiftKey-style QWERTY with digits/symbols on long press (hints enabled by default), 9-column symbol grid with right-hand numpad, and 4-row Pak Urdu phonetic layout.
 - **Bundled Urdu dictionary & Roman Urdu voice transliteration:** ships a 67k-word Urdu dictionary (Leipzig Corpora, CC BY 4.0) and converts Urdu-script Whisper voice dictation into Roman Urdu (with ASCII punctuation/digits and auto-capitalization) when `ur_Latn` is active.
 - **Manual Incognito toggle:** one-tap toolbar switch that pauses typing history, transformer training logs, clipboard/screenshot capture, QuickClip pills, and recent-emoji tracking, with an active indicator badge on the action bar.
-- **Kaomoji & curated Symbols tabs:** `Emoji | Kaomoji | Symbols` switcher inside the emoji drawer with searchable offline categories (emoticons, arrows, math, fractions/powers, currencies, marks, shapes).
+- **Emoji `★ Favorites`, Kaomoji & curated Symbols tabs:** `★ | Emoji | Kaomoji | Symbols` switcher inside the emoji drawer with searchable offline categories (emoticons, arrows, math, fractions/powers, currencies, marks, shapes); long-press any emoji, kaomoji, or symbol (or tap the star in the skin-tone popup) to pin it to `★ Favorites`.
 
 ### UX & gestures
-- **Period flick key:** tap for `.` / `۔`, drag left for `!`, drag right for `?` / `؟` (routed through smart punctuation spacing), hold still for the punctuation tray.
+- **Period flick & smart punctuation spacing:** tap for `.` / `۔`, drag left for `!`, drag right for `?` / `؟` (routed through smart punctuation spacing), hold still for the punctuation tray; `:`, `;`, closing symbols (`…`, `”`, `»`, `›`), and Urdu punctuation (`۔`, `،`, `؟`, `؛`) swap and auto-space like `.` even after swiped/suggested words while preserving `10:30` times and `https://` URLs.
 - **Single left-slot shortcut popups:** on `a` (Select All), `z` (Undo), `x` (Cut), `c` (Copy), `v` (Paste), and `y` (Redo), the action always sits alone in the single slot left of your resting finger while the default hint stays under your finger and everything else moves right — one consistent blind hold-and-slide-left gesture across all six keys.
 - **Non-cancelling popups & glide disarm:** long-press popups never cancel while your finger is down (releasing commits the nearest key), and opening a popup disarms glide typing so sliding in a popup never turns into a stray swipe word.
 - **Merged 40dp action/suggestion strip:** shows the tool row when the editor is empty, when text is selected, after Enter, or when no suggestions exist; `>` stays pinned (dimming when no suggestions/QuickClip can be toggled) and the More (`...`) button sits at the end of the scrollable tool row.
@@ -52,7 +52,8 @@ Hold any shortcut key and slide left one slot — the action is always alone on 
 ### Bug fixes over stock FUTO
 - **Foldable keypress sound fix:** unified `config_default_sound_enabled` across screen-width form factors (preventing sound from flipping off when folding below `sw600dp`), fixed `keySoundVolumeSetting` silently persisting muted `0.0f` when opening Typing Settings, and bound `AudioManager` to `applicationContext`.
 - **No single-character autocorrection:** single base characters (including combining marks) are never autocorrected.
-- **Script-qualified dictionary lookup:** locales with explicit scripts (like `ur_Latn`) never fall back to a different script's dictionary (`main_ur`).
+- **Resize page & inline password autofill fixes:** `ResizeScreen` uses a single input session with clean back-arrow IME teardown so the resize bars stay open, and inline password autofill chips no longer hide on `null`/non-text `InputConnection` replies or blank out when a chip fails to inflate.
+- **Script-qualified dictionary & spacing lookup:** locales with explicit scripts (like `ur_Latn`) never fall back to a different script's dictionary (`main_ur`) or spacing rules (`ur.xml`).
 - **Separator autocorrect fallback:** keeps an already-available autocorrection if a pending suggestion query times out on separator press.
 
 ### Install & maintenance

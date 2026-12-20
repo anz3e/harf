@@ -5,16 +5,16 @@ All notable changes to Harf Keyboard are documented here.
 ## [Unreleased]
 
 ### Added
-- **Emoji panel `★` Favorites tab (#5):** unified Favorites tab first in the emoji drawer (`★ | Emoji | Kaomoji | Symbols`) that auto-opens when non-empty and stores favorite emojis, ASCII emotes, kaomoji, and symbols in DataStore. Long-press any cell to pin/unpin (or tap the star inside the skin-tone popup for toneable emojis); mixed 6-column grid gives kaomoji/ASCII wider cells and emoji/symbols single cells.
+- **Emoji panel `★` Favorites tab (#5):** unified Favorites tab first in the emoji drawer (`★ | Emoji | Kaomoji | Symbols`) that auto-opens when non-empty and stores up to 120 favorite emojis, ASCII emotes, kaomoji, and symbols in DataStore (cached in `PersistentEmojiState` for instant open). Long-press any cell to pin/unpin (or tap the star inside the skin-tone popup for toneable emojis); mixed 6-column grid gives kaomoji/ASCII wider cells and emoji/symbols single cells, supports searching pinned emojis by translated name, and uses the compat emoji font when needed.
 
 ### Fixed
-- **Resize page closing the keyboard (#4):** removed the duplicate hidden Compose `TextInputSession` in `ResizeScreen` and enabled `autoshow = true` on `AndroidTextInput`, preventing the 50 ms focus transfer from firing `onInputFinishing()` and dismissing the resize bars.
+- **Resize page closing the keyboard (#4):** removed the duplicate hidden Compose `TextInputSession` in `ResizeScreen`, enabled `autoshow = true` on `AndroidTextInput` with posted/retried `showSoftInput` for Android 14–16 transitions, and hid the IME on screen exit so the resize bars stay open while editing and close cleanly on back.
 - **Inline password autofill reliability (#3):** stopped hiding inline chips when `getTextBeforeCursor` returns `null` (common on password/WebView fields) or on non-text events, filtered uninflated/failed `null` views so the strip never blanks out, and reset the hidden flag on fresh non-empty autofill responses.
-- **Per-keystroke Binder IPC overhead (#2, #3):** `RichInputConnection.hasText()` now short-circuits on cached composing/committed text and cursor position before issuing synchronous `InputConnection` calls.
+- **Per-keystroke Binder IPC overhead (#2, #3):** `GeneralIME.onEventInternal` now skips synchronous `RichInputConnection.hasText()` IPC calls on pure text insertions and non-content events while still checking delete/Cut/Undo/Enter truthfully.
 - **Emoji tab chip wrapping:** made the emoji drawer tab bar single-line and horizontally scrollable so `Symbols` never wraps on 420dpi screens.
 
 ### Changed
-- **Auto-space after `:`, `;`, closing punctuation, and Urdu punctuation:** cleared `symbols_optionally_preceded_by_space` in `default.xml` so `:` and `;` swap and insert a trailing space just like `.` even after swiped/suggested words (while still preserving `10:30` digits and `https://` schemas), added `…`, `”`, `»`, `›`, `—`, `–`, and added `spacing-and-punctuations/ur.xml` for Urdu `۔`, `،`, `؟`, and `؛`.
+- **Auto-space after `:`, `;`, closing punctuation, and Urdu punctuation:** cleared `symbols_optionally_preceded_by_space` in `default.xml` so `:` and `;` swap and insert a trailing space just like `.` even after swiped/suggested words (while still preserving `10:30` digits and `https://` schemas), added `…`, `”`, `»`, `›`, `—`, `–`, added `spacing-and-punctuations/ur.xml` for Urdu `۔`, `،`, `؟`, and `؛`, and script-qualified `SpacingAndPunctuations` lookup so Roman Urdu (`ur_Latn`) never inherits `ur.xml`.
 
 ## [0.34] - 2026-12-19
 
