@@ -1,12 +1,17 @@
 package org.futo.inputmethod.latin.uix.actions.clipboard
 
+import android.app.Activity
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.collection.LruCache
@@ -39,9 +44,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,13 +72,17 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.util.AtomicFile
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleCoroutineScope
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -1058,6 +1071,12 @@ fun String.toFNV1aHash(): Long {
     return hash
 }
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 val ClipboardHistoryAction = Action(
     icon = R.drawable.clipboard_manager,
@@ -1392,35 +1411,84 @@ val ClipboardHistoryAction = Action(
                 name = R.string.action_clipboard_manager_settings_save_screenshots,
                 component = {
                     val context = LocalContext.current
+                    val lifecycleOwner = LocalLifecycleOwner.current
                     val (enabled, setEnabled) = useDataStore(ClipboardSaveScreenshots)
-
                     val permission = ScreenshotHelper.permission
 
-                    val launcher = rememberLauncherForActivityResult(
-                        ActivityResultContracts.RequestPermission()
-                    ) { isGranted: Boolean ->
-                        if (isGranted) {
-                            setEnabled(true)
-                        } else {
+                    fun isPermissionGranted(): Boolean =
+                        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+                    var hasPermission by remember { mutableStateOf(isPermissionGranted()) }
+                    var awaitingSettingsReturn by remember { mutableStateOf(false) }
+                    var shouldShowRationaleBefore by remember { mutableStateOf(false) }
+
+                    DisposableEffect(lifecycleOwner) {
+                        val observer = LifecycleEventObserver { _, event ->
+                            if (event == Lifecycle.Event.ON_RESUME) {
+                                val granted = isPermissionGranted()
+                                hasPermission = granted
+                                if (awaitingSettingsReturn) {
+                                    awaitingSettingsReturn = false
+                                    if (granted) setEnabled(true)
+                                } else if (!granted && enabled) {
+                                    setEnabled(false)
+                                }
+                            }
+                        }
+                        lifecycleOwner.lifecycle.addObserver(observer)
+                        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                    }
+
+                    LaunchedEffect(enabled, hasPermission) {
+                        if (enabled && !hasPermission) {
                             setEnabled(false)
                         }
                     }
 
+                    val launcher = rememberLauncherForActivityResult(
+                        ActivityResultContracts.RequestPermission()
+                    ) { isGranted: Boolean ->
+                        hasPermission = isGranted
+                        if (isGranted) {
+                            setEnabled(true)
+                        } else {
+                            setEnabled(false)
+                            val activity = context.findActivity()
+                            val shouldShowAfter = activity?.let {
+                                ActivityCompat.shouldShowRequestPermissionRationale(it, permission)
+                            } == true
+                            if (!shouldShowRationaleBefore && !shouldShowAfter) {
+                                awaitingSettingsReturn = true
+                                Toast.makeText(
+                                    context,
+                                    "Allow all Photos & videos access to save screenshots",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                val intent = Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.fromParts("package", context.packageName, null)
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(intent)
+                            }
+                        }
+                    }
+
+                    val effectiveEnabled = enabled && hasPermission
                     SettingToggleRaw(
                         title = stringResource(R.string.action_clipboard_manager_settings_save_screenshots),
-                        subtitle = if(enabled) null else stringResource(R.string.action_clipboard_manager_settings_save_screenshots_subtitle),
-                        enabled = enabled,
+                        subtitle = if (effectiveEnabled) null else stringResource(R.string.action_clipboard_manager_settings_save_screenshots_subtitle),
+                        enabled = effectiveEnabled,
                         setValue = {
-                            if(!it) setEnabled(false) else {
-                                if (ContextCompat.checkSelfPermission(
-                                        context,
-                                        permission
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    setEnabled(true)
-                                } else {
-                                    launcher.launch(permission)
-                                }
+                            if (!it) {
+                                setEnabled(false)
+                            } else if (isPermissionGranted()) {
+                                hasPermission = true
+                                setEnabled(true)
+                            } else {
+                                shouldShowRationaleBefore = context.findActivity()?.let { act ->
+                                    ActivityCompat.shouldShowRequestPermissionRationale(act, permission)
+                                } == true
+                                launcher.launch(permission)
                             }
                         }
                     )
