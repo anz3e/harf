@@ -23,6 +23,7 @@
     <string name="action_incognito_title">Incognito</string>
     <string name="action_incognito_active_talkback">Incognito mode active, tap to turn off</string>
     <!-- Refers to the most recently used emojis -->
+    <string name="action_emoji_category_favorites">Favorites</string>
     <string name="action_emoji_category_most_recently_used">Recent</string>
     <string name="action_emoji_category_smileys_emotion">Smileys &amp; Emotion</string>
     <string name="action_emoji_category_people_body">People &amp; Body</string>

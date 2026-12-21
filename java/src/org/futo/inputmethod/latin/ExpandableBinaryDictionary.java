@@ -35,6 +35,11 @@ import org.futo.inputmethod.latin.utils.ExecutorUtils;
 import org.futo.inputmethod.latin.utils.WordInputEventForPersonalization;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -469,6 +474,121 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
             Log.e(TAG, "Interrupted while waiting for batch dictionary update.", e);
         }
         return resultHolder.get();
+    }
+
+    private static void copyFileOrDirectory(@Nonnull final File src, @Nonnull final File dst)
+            throws IOException {
+        if (src.isDirectory()) {
+            if (!dst.exists() && !dst.mkdirs()) {
+                throw new IOException("Cannot create directory: " + dst.getAbsolutePath());
+            }
+            final File[] children = src.listFiles();
+            if (children != null) {
+                for (final File child : children) {
+                    copyFileOrDirectory(child, new File(dst, child.getName()));
+                }
+            }
+            return;
+        }
+        final File parent = dst.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            throw new IOException("Cannot create parent directory: " + parent.getAbsolutePath());
+        }
+        try (InputStream in = new FileInputStream(src);
+                OutputStream out = new FileOutputStream(dst)) {
+            final byte[] buf = new byte[16 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+        }
+    }
+
+    /**
+     * Harf: snapshots this dictionary's backing file/directory under the write lock so a batch
+     * import can be rolled back exactly.
+     */
+    public boolean snapshotToDirectory(@Nonnull final File backupDir) {
+        final CountDownLatch latch = new CountDownLatch(1);
+        final AtomicBoolean ok = new AtomicBoolean(false);
+        asyncExecuteTaskWithWriteLock(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (mBinaryDictionary != null) {
+                        mBinaryDictionary.flush();
+                    }
+                    if (backupDir.exists()) {
+                        FileUtils.deleteRecursively(backupDir);
+                    }
+                    if (!backupDir.mkdirs()) {
+                        return;
+                    }
+                    if (mDictFile.exists()) {
+                        copyFileOrDirectory(mDictFile, new File(backupDir, "dict"));
+                    } else {
+                        new File(backupDir, "empty.marker").createNewFile();
+                    }
+                    ok.set(true);
+                } catch (final IOException e) {
+                    Log.e(TAG, "Failed to snapshot dictionary to " + backupDir.getAbsolutePath(), e);
+                } finally {
+                    latch.countDown();
+                }
+            }
+        });
+        try {
+            if (!latch.await(TIMEOUT_FOR_BATCH_UPDATE_IN_SECONDS, TimeUnit.SECONDS)) {
+                Log.e(TAG, "Timed out waiting for dictionary snapshot.");
+            }
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            Log.e(TAG, "Interrupted while waiting for dictionary snapshot.", e);
+        }
+        return ok.get();
+    }
+
+    /**
+     * Harf: restores this dictionary from a snapshot previously created by
+     * {@link #snapshotToDirectory(File)} under the write lock and reloads it.
+     */
+    public boolean restoreFromDirectory(@Nonnull final File backupDir) {
+        final CountDownLatch latch = new CountDownLatch(1);
+        final AtomicBoolean ok = new AtomicBoolean(false);
+        asyncExecuteTaskWithWriteLock(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    final File dictBackup = new File(backupDir, "dict");
+                    final File emptyMarker = new File(backupDir, "empty.marker");
+                    if (!dictBackup.exists() && !emptyMarker.exists()) {
+                        return;
+                    }
+                    removeBinaryDictionaryLocked();
+                    if (dictBackup.exists()) {
+                        copyFileOrDirectory(dictBackup, mDictFile);
+                        loadBinaryDictionaryLocked();
+                    } else {
+                        createNewDictionaryLocked();
+                    }
+                    clearNeedsToRecreate();
+                    ok.set(true);
+                } catch (final IOException e) {
+                    Log.e(TAG, "Failed to restore dictionary from " + backupDir.getAbsolutePath(), e);
+                } finally {
+                    latch.countDown();
+                }
+            }
+        });
+        try {
+            if (!latch.await(TIMEOUT_FOR_BATCH_UPDATE_IN_SECONDS, TimeUnit.SECONDS)) {
+                Log.e(TAG, "Timed out waiting for dictionary restore.");
+            }
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            Log.e(TAG, "Interrupted while waiting for dictionary restore.", e);
+        }
+        return ok.get();
     }
 
     /**

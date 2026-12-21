@@ -247,6 +247,19 @@ object ClipboardThumbCache {
     }
 }
 
+fun createClipboardImageUri(context: Context, backingFile: String, mimeType: String): Uri? {
+    val file = File(context.clipboardDir, backingFile)
+    if (!file.isFile) return null
+    val request = ClipboardProviderState.addRequest(
+        ClipboardPasteRequest(
+            file = file,
+            mimeType = mimeType,
+            expiration = System.currentTimeMillis() + 5L * 60L * 1000L
+        )
+    )
+    return "content://${CLIPBOARD_AUTHORITY}/clip/$request".toUri()
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ClipboardEntryView(modifier: Modifier, clipboardEntry: ClipboardEntry, onPaste: (ClipboardEntry) -> Unit, onRemove: (ClipboardEntry) -> Unit, onPin: (ClipboardEntry) -> Unit, bitmapOverride: ImageBitmap? = null) {
@@ -485,10 +498,11 @@ class ClipboardHistoryManager(val context: Context, val coroutineScope: Lifecycl
     val clipboardFileSwap = File(context.filesDir, "$ClipboardFileName.swap")
 
     var clipboardLoaded = false
+    var onHistoryChanged: (() -> Unit)? = null
 
     private val screenshotHelper = ScreenshotHelper(context, coroutineScope, object : ScreenshotListener {
-        override fun onScreenshotAdded(mime: String, uri: Uri) {
-            onImageAdded(listOf(mime), uri, keepUri = true)
+        override suspend fun onScreenshotAdded(mime: String, uri: Uri, timestampMs: Long): Boolean {
+            return addImageEntry(listOf(mime), uri, timestamp = timestampMs, keepUri = true)
         }
 
         override fun onScreenshotChange(
@@ -506,79 +520,114 @@ class ClipboardHistoryManager(val context: Context, val coroutineScope: Lifecycl
         }
     })
 
+    fun onKeyboardOpened() {
+        screenshotHelper.onKeyboardOpened()
+    }
+
     override suspend fun onDeviceUnlocked() {
         loadClipboard()
     }
 
-    internal fun onImageAdded(mimeTypes: List<String>, uri: Uri, timestamp: Long = System.currentTimeMillis(), keepUri: Boolean = false) {
-        if (IncognitoMode.isEnabled()) return
-        // We may get exceptions here from opening uri, invalid image, etc
-        // so let's just ignore them
-        try {
+    internal suspend fun addImageEntry(
+        mimeTypes: List<String>,
+        uri: Uri,
+        timestamp: Long = System.currentTimeMillis(),
+        keepUri: Boolean = false
+    ): Boolean {
+        if (IncognitoMode.isEnabled()) return false
+
+        val savedInfo = withContext(Dispatchers.IO) {
             val targetMime = mimeTypes.firstOrNull { it == "image/png" }
                 ?: mimeTypes.firstOrNull { it == "image/jpeg" || it == "image/jpg" }
                 ?: mimeTypes.firstOrNull { it == "image/webp" }
-                ?: return
+                ?: return@withContext null
 
-            val resolver = context.contentResolver
-            val stream = resolver.openInputStream(uri) ?: return
-            val md = MessageDigest.getInstance("MD5")
-            val buffer = ByteArray(8 * 1024)
-            var totalBytes = 0L
-            var bytesRead: Int
+            var tempFile: File? = null
+            var createdFinalFile = false
+            var finalFile: File? = null
+            try {
+                val resolver = context.contentResolver
+                val stream = resolver.openInputStream(uri) ?: return@withContext null
+                val md = MessageDigest.getInstance("MD5")
+                val buffer = ByteArray(8 * 1024)
+                var totalBytes = 0L
+                var bytesRead: Int
 
-            val tempFile = File(context.cacheDir, "temp_img")
-            tempFile.outputStream().use { out ->
-                while (stream.read(buffer).also { bytesRead = it } != -1) {
-                    totalBytes += bytesRead
-                    if (totalBytes > 10 * 1024 * 1024) {
-                        tempFile.delete()
-                        return
+                context.clipboardDir.mkdirs()
+                tempFile = File.createTempFile("clip_", ".tmp", context.clipboardDir)
+                stream.use { input ->
+                    tempFile.outputStream().use { out ->
+                        while (input.read(buffer).also { bytesRead = it } != -1) {
+                            totalBytes += bytesRead
+                            if (totalBytes > 10 * 1024 * 1024) {
+                                return@withContext null
+                            }
+                            md.update(buffer, 0, bytesRead)
+                            out.write(buffer, 0, bytesRead)
+                        }
                     }
-                    md.update(buffer, 0, bytesRead)
-                    out.write(buffer, 0, bytesRead)
                 }
-            }
-            stream.close()
+                if (totalBytes <= 0L) return@withContext null
 
-            val md5Hex = md.digest().joinToString("") { "%02x".format(it) }
-            val extension = when (targetMime) {
-                "image/png" -> "png"
-                "image/jpeg", "image/jpg" -> "jpg"
-                "image/webp" -> "webp"
-                else -> "img"
-            }
+                val md5Hex = md.digest().joinToString("") { "%02x".format(it) }
+                val extension = when (targetMime) {
+                    "image/png" -> "png"
+                    "image/jpeg", "image/jpg" -> "jpg"
+                    "image/webp" -> "webp"
+                    else -> "img"
+                }
 
-            context.clipboardDir.mkdirs()
-            val finalFile = File(context.clipboardDir, "$md5Hex.$extension")
-            if (!finalFile.exists()) {
-                tempFile.renameTo(finalFile)
-                ClipboardUtil.generateThumbnail(finalFile)
-            } else {
-                tempFile.delete()
-            }
+                val targetFile = File(context.clipboardDir, "$md5Hex.$extension")
+                finalFile = targetFile
+                if (!targetFile.exists()) {
+                    if (!tempFile.renameTo(targetFile)) {
+                        tempFile.copyTo(targetFile, overwrite = true)
+                        tempFile.delete()
+                    }
+                    createdFinalFile = true
+                } else {
+                    tempFile.delete()
+                }
+                tempFile = null
 
+                val thumb = ClipboardUtil.generateThumbnail(targetFile)
+                if (thumb == null || !thumb.isFile) {
+                    if (createdFinalFile) targetFile.delete()
+                    return@withContext null
+                }
+
+                Triple(targetFile.name, totalBytes, targetMime)
+            } catch (e: Exception) {
+                if (createdFinalFile) finalFile?.delete()
+                throwIfDebug(e)
+                null
+            } finally {
+                tempFile?.delete()
+            }
+        } ?: return false
+
+        val (fileName, totalBytes, targetMime) = savedInfo
+        withContext(Dispatchers.Main) {
             val isAlreadyPinned = clipboardHistory.firstOrNull {
-                it.backingFile == finalFile.name && it.pinned
+                it.backingFile == fileName && it.pinned
             }?.pinned == true
 
-            clipboardHistory.removeAll { it.backingFile == finalFile.name }
+            clipboardHistory.removeAll { it.backingFile == fileName }
 
             val newEntry = ClipboardEntry(
                 timestamp = timestamp,
                 pinned = isAlreadyPinned,
                 text = null,
-                uri = if(keepUri) uri else null,
-                backingFile = finalFile.name,
+                uri = if (keepUri) uri else null,
+                backingFile = fileName,
                 sizeMb = totalBytes / (1024f * 1024f),
                 mimeTypes = listOf(targetMime)
             )
             clipboardHistory.add(newEntry)
-        }catch(e: Exception) {
-            throwIfDebug(e)
-        } finally {
             saveClipboard()
+            onHistoryChanged?.invoke()
         }
+        return true
     }
 
     private val primaryClipChangedListener = object : ClipboardManager.OnPrimaryClipChangedListener {
@@ -645,7 +694,9 @@ class ClipboardHistoryManager(val context: Context, val coroutineScope: Lifecycl
 
                     saveClipboard()
                 }else if (uri != null && canSaveImages) {
-                    onImageAdded(mimeTypes, uri, timestamp)
+                    coroutineScope.launch {
+                        addImageEntry(mimeTypes, uri, timestamp)
+                    }
                 }
             }
         }
@@ -1267,16 +1318,10 @@ val ClipboardHistoryAction = Action(
                                             }
                                             manager.typeText(toPaste)
                                         } else if(it.backingFile != null && it.mimeTypes.isNotEmpty()) {
-                                            val request = ClipboardProviderState.addRequest(
-                                                ClipboardPasteRequest(
-                                                    file = File(context.clipboardDir, it.backingFile),
-                                                    mimeType = it.mimeTypes.first(),
-                                                    expiration = System.currentTimeMillis() + 5L * 60L * 1000L
-                                                )
-                                            )
-
-                                            val uri = "content://${CLIPBOARD_AUTHORITY}/clip/$request".toUri()
-                                            manager.typeUri(uri, it.mimeTypes, true)
+                                            val uri = createClipboardImageUri(context, it.backingFile, it.mimeTypes.first())
+                                            if (uri != null) {
+                                                manager.typeUri(uri, it.mimeTypes, true)
+                                            }
                                         }
 
                                         clipboardHistoryManager.onPaste(it)

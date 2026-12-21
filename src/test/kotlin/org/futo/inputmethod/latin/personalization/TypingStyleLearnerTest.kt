@@ -151,4 +151,47 @@ class TypingStyleLearnerTest {
         assertTrue("hello" in optedIn.unigrams.map { it.first })
         assertTrue("other" in optedIn.unigrams.map { it.first })
     }
+
+    @Test
+    fun tracksFileNamesMatchedCountsAndHistoryPruningOnRestore() {
+        val chat = """
+            12/14/26, 10:00 AM - Alex: salam bhai
+            12/14/26, 10:01 AM - Alex: <Media omitted>
+            12/14/26, 10:02 AM - Bilal: theek hoon
+        """.trimIndent()
+        val scan = TypingStyleLearner.scanNamedText("family_chat.txt", chat)
+        assertEquals(listOf("family_chat.txt"), scan.fileNames)
+        assertEquals(1, TypingStyleLearner.countMatchedMessages(scan, setOf("Alex"), includeOtherSenders = false))
+        assertEquals(2, TypingStyleLearner.countMatchedMessages(scan, setOf("Alex"), includeOtherSenders = true))
+
+        fun entry(id: String, ts: Long, locale: String) = TypingStyleLearner.ImportHistoryEntry(
+            id = id,
+            timestampMs = ts,
+            localeKey = locale,
+            languageName = locale,
+            fileNames = listOf("$id.txt"),
+            sendersSummary = "Alex",
+            wordsLearned = 10,
+            bigramsLearned = 5,
+            messagesProcessed = 20,
+        )
+
+        val existing = (1..5).map { entry("e$it", it * 100L, "en_US") }
+        val (kept, dropped) = TypingStyleLearner.pruneHistoryForNewEntry(
+            existing = existing,
+            added = entry("e6", 600L, "en_US"),
+            maxCount = 5,
+        )
+        assertEquals(listOf("e6", "e5", "e4", "e3", "e2"), kept.map { it.id })
+        assertEquals(listOf("e1"), dropped.map { it.id })
+
+        val mixed = listOf(
+            entry("en1", 100L, "en_US"),
+            entry("ur1", 200L, "ur_Latn"),
+            entry("en2", 300L, "en_US"),
+        )
+        val (afterRestore, removed) = TypingStyleLearner.removeHistoryEntriesOnRestore(mixed, "en1")
+        assertEquals(listOf("ur1"), afterRestore.map { it.id })
+        assertEquals(setOf("en1", "en2"), removed.map { it.id }.toSet())
+    }
 }

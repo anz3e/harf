@@ -866,6 +866,7 @@ class UixManager(private val latinIME: LatinIME) {
         if (persistentStates[action] == null) {
             persistentStates[action] = action.persistentState?.let { it(keyboardManagerForAction) }
         }
+        wireClipboardManager(persistentStates[action])
 
         currWindowActionWindow.value = (action.windowImpl!!)(keyboardManagerForAction, persistentStates[action])
 
@@ -1644,12 +1645,29 @@ class UixManager(private val latinIME: LatinIME) {
         }
     }
 
+    private fun wireClipboardManager(state: PersistentActionState?) {
+        if (state is ClipboardHistoryManager) {
+            state.onHistoryChanged = { refreshQuickClips(unhideIfPresent = true) }
+        }
+    }
+
+    private fun refreshQuickClips(unhideIfPresent: Boolean = false) {
+        val recentClips = (persistentStates[ClipboardHistoryAction] as? ClipboardHistoryManager)
+            ?.clipboardHistory?.toList() ?: emptyList()
+        val next = QuickClip.getCurrentState(latinIME, recentClips)
+        quickClipState.value = next
+        if (unhideIfPresent && next != null && !IncognitoMode.isEnabled()) {
+            inlineStuffHiddenByTyping.value = false
+        }
+    }
+
     private fun initKeyboardLoadActions() {
         if(!latinIME.isDirectBootUnlocked) return
         AllActions.forEach { action ->
             if (action.persistentStateInitialization == PersistentStateInitialization.OnKeyboardLoad) {
                 persistentStates[action] = persistentStates[action] ?:
                     action.persistentState?.let { it(keyboardManagerForAction) }
+                wireClipboardManager(persistentStates[action])
             }
         }
     }
@@ -1742,9 +1760,8 @@ class UixManager(private val latinIME: LatinIME) {
             onActionActivated(BugViewerAction)
         }
 
-        val recentClips = (persistentStates[ClipboardHistoryAction] as? ClipboardHistoryManager)
-            ?.clipboardHistory?.toList() ?: emptyList()
-        quickClipState.value = QuickClip.getCurrentState(latinIME, recentClips)
+        (persistentStates[ClipboardHistoryAction] as? ClipboardHistoryManager)?.onKeyboardOpened()
+        refreshQuickClips()
         floatingPreeditEditing.value = false
         restartEditorSession()
         refreshEditorHasText(

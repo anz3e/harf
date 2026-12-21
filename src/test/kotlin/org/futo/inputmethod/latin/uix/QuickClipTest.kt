@@ -81,4 +81,62 @@ class QuickClipTest {
         // All extracted pills share the same clipId, so tapping any one clears that clip.
         assertNull(state.withoutClip("1:msg"))
     }
+
+    @Test
+    fun backingFileScreenshotShowsInQuickClipAndDismissesIndependently() {
+        val now = 1_000_000L
+        val shot = QuickClipCandidate(
+            id = "1:shot.png",
+            timestamp = now - 10_000L,
+            text = null,
+            mimeTypes = listOf("image/png"),
+            backingFile = "shot.png",
+        )
+
+        val single = QuickClip.buildStateFromCandidates(
+            candidates = listOf(shot),
+            now = now,
+            dismissedBefore = 0L,
+            dismissedIds = emptySet(),
+        )
+        assertNotNull(single)
+        assertEquals("shot.png", single!!.imageBackingFile)
+        assertEquals(listOf("image/png"), single.imageMimeTypes)
+        assertEquals(emptyList<QuickClipItem>(), single.texts)
+        assertNull(single.withoutClip("1:shot.png"))
+
+        val text = QuickClipCandidate(
+            id = "2:hi",
+            timestamp = now - 5_000L,
+            text = "hello",
+        )
+        val mixed = QuickClip.buildStateFromCandidates(
+            candidates = listOf(shot, text),
+            now = now,
+            dismissedBefore = 0L,
+            dismissedIds = emptySet(),
+        )!!
+        assertEquals(2, mixed.texts.size)
+        assertEquals("shot.png", mixed.texts[0].backingFile)
+        assertEquals("hello", mixed.texts[1].text)
+
+        val afterUsingShot = mixed.withoutClip("1:shot.png")!!
+        assertEquals(listOf("hello"), afterUsingShot.texts.map { it.text })
+    }
+
+    @Test
+    fun duplicateBackingFileDedupesToNewestEntry() {
+        val now = 1_000_000L
+        val older = QuickClipCandidate("1:shot.png", now - 30_000L, null, mimeTypes = listOf("image/png"), backingFile = "shot.png")
+        val newer = QuickClipCandidate("2:shot.png", now - 5_000L, null, mimeTypes = listOf("image/png"), backingFile = "shot.png")
+
+        val state = QuickClip.buildStateFromCandidates(
+            candidates = listOf(older, newer),
+            now = now,
+            dismissedBefore = 0L,
+            dismissedIds = emptySet(),
+        )!!
+        assertEquals("2:shot.png", state.imageClipId)
+        assertEquals("shot.png", state.imageBackingFile)
+    }
 }

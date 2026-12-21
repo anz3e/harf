@@ -9,13 +9,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -34,35 +32,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.futo.inputmethod.latin.uix.AutoFitText
-import org.futo.inputmethod.latin.uix.FavoriteGlyph
-import org.futo.inputmethod.latin.uix.FavoriteGlyphType
 import org.futo.inputmethod.latin.uix.LocalKeyboardScheme
-import org.futo.inputmethod.latin.uix.theme.LocalCompatEmojiFamily
-import org.futo.inputmethod.latin.uix.theme.LocalCompatEmojiTypeface
 import org.futo.inputmethod.latin.uix.theme.Typography
-import org.futo.inputmethod.latin.uix.theme.emojiNeedsCompat
 
 enum class EmojiPanelTab(val label: String) {
-    Favorites("★"),
     Emoji("Emoji"),
     Kaomoji("Kaomoji"),
     Symbols("Symbols"),
-}
-
-internal fun filterFavoriteGlyphs(
-    items: List<FavoriteGlyph>,
-    isSearching: Boolean,
-    query: String,
-    extraKeywords: (FavoriteGlyph) -> List<String> = { emptyList() },
-): List<FavoriteGlyph> {
-    val trimmed = query.trim().lowercase()
-    if (!isSearching || trimmed.isEmpty()) return items
-    return items.filter { fav ->
-        fav.value.lowercase().contains(trimmed) ||
-            extraKeywords(fav).any { it.lowercase().contains(trimmed) } ||
-            KaomojiItems.any { it.value == fav.value && (it.keywords.lowercase().contains(trimmed) || it.category.lowercase().contains(trimmed)) } ||
-            SymbolItems.any { it.value == fav.value && (it.keywords.lowercase().contains(trimmed) || it.category.lowercase().contains(trimmed)) }
-    }
 }
 
 data class TextGlyphItem(
@@ -400,132 +376,6 @@ fun TextGlyphGrid(
                             )
                         }
                     }
-                }
-                trailingNav?.invoke()
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun FavoritesGlyphGrid(
-    items: List<FavoriteGlyph>,
-    onSelect: (FavoriteGlyph) -> Unit,
-    onRemove: (FavoriteGlyph) -> Unit,
-    leadingNav: (@Composable () -> Unit)?,
-    trailingNav: (@Composable () -> Unit)?,
-    isSearching: Boolean,
-    searchFilter: String,
-    showBottomBar: Boolean,
-    extraKeywords: (FavoriteGlyph) -> List<String> = { emptyList() },
-) {
-    val filtered = remember(items, isSearching, searchFilter, extraKeywords) {
-        filterFavoriteGlyphs(items, isSearching, searchFilter, extraKeywords)
-    }
-
-    val containerBg = LocalKeyboardScheme.current.keyboardContainer
-    val tileBg = LocalKeyboardScheme.current.keyboardSurface
-    val textColor = LocalKeyboardScheme.current.onKeyboardContainer
-    val compatFamily = LocalCompatEmojiFamily.current
-    val emojiTypeface = LocalCompatEmojiTypeface.current
-
-    Column {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1.0f)
-                .background(containerBg, RoundedCornerShape(9.dp))
-        ) {
-            if (filtered.isEmpty()) {
-                Text(
-                    text = if (items.isEmpty()) {
-                        "Long-press any emoji, kaomoji, or symbol to pin it here"
-                    } else {
-                        "No results found"
-                    },
-                    style = Typography.SmallMl,
-                    color = textColor.copy(alpha = 0.7f),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 24.dp)
-                )
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(6),
-                    contentPadding = PaddingValues(6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    items(
-                        items = filtered,
-                        key = { "${it.type.code}:${it.value}" },
-                        span = { item ->
-                            val wide = item.type == FavoriteGlyphType.Kaomoji ||
-                                item.type == FavoriteGlyphType.AsciiEmoji
-                            GridItemSpan(if (wide) 2 else 1)
-                        }
-                    ) { item ->
-                        val isWide = item.type == FavoriteGlyphType.Kaomoji ||
-                            item.type == FavoriteGlyphType.AsciiEmoji
-                        Box(
-                            modifier = Modifier
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(tileBg)
-                                .combinedClickable(
-                                    onClick = { onSelect(item) },
-                                    onLongClick = { onRemove(item) }
-                                )
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (isWide) {
-                                AutoFitText(
-                                    text = item.value,
-                                    style = Typography.SmallMl.copy(
-                                        color = textColor,
-                                        fontSize = 15.sp,
-                                    )
-                                )
-                            } else {
-                                val family = if (item.type == FavoriteGlyphType.Emoji && emojiNeedsCompat(item.value, emojiTypeface)) {
-                                    compatFamily
-                                } else {
-                                    null
-                                }
-                                Text(
-                                    text = item.value,
-                                    color = textColor,
-                                    fontFamily = family,
-                                    fontSize = if (item.type == FavoriteGlyphType.Emoji) 22.sp else 20.sp,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (showBottomBar) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                leadingNav?.invoke()
-                if (items.isNotEmpty()) {
-                    Text(
-                        text = "Long-press an item to remove",
-                        style = Typography.SmallMl,
-                        color = textColor.copy(alpha = 0.55f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1.0f),
-                        maxLines = 1,
-                    )
-                } else {
-                    Spacer(Modifier.weight(1.0f))
                 }
                 trailingNav?.invoke()
             }

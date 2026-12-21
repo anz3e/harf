@@ -1,13 +1,17 @@
 package org.futo.inputmethod.latin.uix.actions
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
 import android.widget.TextView
 import androidx.annotation.UiThread
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -86,7 +90,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.GridLayoutManager.SpanSizeLookup
-import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
@@ -111,6 +115,7 @@ import org.futo.inputmethod.latin.uix.DialogRequestItem
 import org.futo.inputmethod.latin.uix.EmojiTracker.getFavoriteGlyphs
 import org.futo.inputmethod.latin.uix.EmojiTracker.getRecentEmojis
 import org.futo.inputmethod.latin.uix.EmojiTracker.resetRecentEmojis
+import org.futo.inputmethod.latin.uix.EmojiTracker.setFavoriteGlyphs
 import org.futo.inputmethod.latin.uix.EmojiTracker.toggleFavoriteGlyph
 import org.futo.inputmethod.latin.uix.EmojiTracker.useEmoji
 import org.futo.inputmethod.latin.uix.FavoriteGlyph
@@ -125,7 +130,6 @@ import org.futo.inputmethod.latin.uix.isDeviceLocked
 import org.futo.inputmethod.latin.uix.actions.emoji.EmojiItem
 import org.futo.inputmethod.latin.uix.actions.emoji.EmojiPanelTab
 import org.futo.inputmethod.latin.uix.actions.emoji.EmojiView
-import org.futo.inputmethod.latin.uix.actions.emoji.FavoritesGlyphGrid
 import org.futo.inputmethod.latin.uix.actions.emoji.KaomojiItems
 import org.futo.inputmethod.latin.uix.actions.emoji.SymbolItems
 import org.futo.inputmethod.latin.uix.actions.emoji.TextGlyphGrid
@@ -230,31 +234,104 @@ class EmojiItemItem(val emoji: EmojiItem) : EmojiViewItem() {
     fun isWide() = emoji.category == "ASCII"
 }
 
+const val FavoritesCategoryTitle = "Favorites"
+
+class FavoriteItemItem(val favorite: FavoriteGlyph, val emojiItem: EmojiItem) : EmojiViewItem() {
+    override fun equals(other: Any?): Boolean {
+        return (other is FavoriteItemItem) && (favorite == other.favorite) && (emojiItem == other.emojiItem)
+    }
+
+    override fun hashCode(): Int {
+        return 31 * favorite.hashCode() + emojiItem.hashCode()
+    }
+
+    fun isWide() = favorite.type == FavoriteGlyphType.Kaomoji ||
+        favorite.type == FavoriteGlyphType.AsciiEmoji
+}
+
 const val VIEW_EMOJI = 0
 const val VIEW_CATEGORY = 1
-
-private object EmojiViewItemDiffCallback : DiffUtil.ItemCallback<EmojiViewItem>() {
-    override fun areItemsTheSame(oldItem: EmojiViewItem, newItem: EmojiViewItem): Boolean {
-        return oldItem == newItem
-    }
-
-    override fun areContentsTheSame(oldItem: EmojiViewItem, newItem: EmojiViewItem): Boolean {
-        return oldItem == newItem
-    }
-
-}
+const val VIEW_FAVORITE = 2
 
 // Note: Using traditional View here, because Android Compose leaves a lot of performance to be desired
 class EmojiGridAdapter(
     private val onClick: (EmojiItem) -> Unit,
     private val onSelectSkinTone: (PopupInfo) -> Unit,
     private val onToggleFavorite: (EmojiItem) -> Unit,
+    private val onFavoriteClick: (FavoriteGlyph) -> Unit,
+    private val onFavoriteRemove: (FavoriteGlyph) -> Unit,
+    private val onToggleReorder: () -> Unit,
+    private val onStartDrag: (RecyclerView.ViewHolder) -> Unit,
     private val emojiCellWidth: Int,
     private val contentColor: Color,
     private val rippleColor: Color,
+    private val accentColor: Color,
+    private val onAccentColor: Color,
+    private val reorderTileColor: Color,
     private val emojiTypeface: Typeface?,
     var wideCellWidth: Float
-) : ListAdapter<EmojiViewItem, RecyclerView.ViewHolder>(EmojiViewItemDiffCallback) {
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+    val currentItems = mutableListOf<EmojiViewItem>()
+    var isReordering: Boolean = false
+        private set
+    var favoriteCount: Int = 0
+        private set
+
+    fun submitItems(newItems: List<EmojiViewItem>, newFavoriteCount: Int) {
+        val oldList = currentItems.toList()
+        val favCountChanged = favoriteCount != newFavoriteCount
+        favoriteCount = newFavoriteCount
+
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize(): Int = oldList.size
+            override fun getNewListSize(): Int = newItems.size
+            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
+                oldList[oldItemPosition] == newItems[newItemPosition]
+            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
+                oldList[oldItemPosition] == newItems[newItemPosition]
+        })
+        currentItems.clear()
+        currentItems.addAll(newItems)
+        diff.dispatchUpdatesTo(this)
+
+        if (favCountChanged) {
+            val headerIdx = currentItems.indexOfFirst { it is CategoryItem && it.title == FavoritesCategoryTitle }
+            if (headerIdx != -1) {
+                notifyItemChanged(headerIdx)
+            }
+        }
+    }
+
+    fun setReordering(reordering: Boolean) {
+        if (isReordering == reordering) return
+        isReordering = reordering
+        val headerIdx = currentItems.indexOfFirst { it is CategoryItem && it.title == FavoritesCategoryTitle }
+        if (headerIdx != -1) {
+            notifyItemChanged(headerIdx)
+        }
+        val firstFav = currentItems.indexOfFirst { it is FavoriteItemItem }
+        val lastFav = currentItems.indexOfLast { it is FavoriteItemItem }
+        if (firstFav != -1 && lastFav >= firstFav) {
+            notifyItemRangeChanged(firstFav, lastFav - firstFav + 1)
+        }
+    }
+
+    fun moveFavoriteItem(fromPos: Int, toPos: Int): Boolean {
+        if (fromPos !in currentItems.indices || toPos !in currentItems.indices || fromPos == toPos) {
+            return false
+        }
+        if (currentItems[fromPos] !is FavoriteItemItem || currentItems[toPos] !is FavoriteItemItem) {
+            return false
+        }
+        val moved = currentItems.removeAt(fromPos)
+        currentItems.add(toPos, moved)
+        notifyItemMoved(fromPos, toPos)
+        return true
+    }
+
+    fun extractCurrentFavorites(): List<FavoriteGlyph> =
+        currentItems.filterIsInstance<FavoriteItemItem>().map { it.favorite }
 
     class EmojiViewHolder(
         context: Context,
@@ -299,16 +376,99 @@ class EmojiGridAdapter(
         }
     }
 
+    class FavoriteViewHolder(
+        context: Context,
+        private val rippleColor: Int,
+        private val reorderTileColor: Int,
+        emojiTypeface: Typeface?,
+        width: Int,
+        height: Int
+    ) : RecyclerView.ViewHolder(EmojiView(context, rippleColor, emojiTypeface)) {
+        private val emojiView: EmojiView = (itemView as EmojiView).apply {
+            layoutParams = ViewGroup.LayoutParams(width, height)
+            willDrawVariantIndicator = false
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        fun bindFavorite(
+            item: FavoriteItemItem,
+            reordering: Boolean,
+            onFavoriteClick: (FavoriteGlyph) -> Unit,
+            onFavoriteRemove: (FavoriteGlyph) -> Unit,
+            onStartDrag: (RecyclerView.ViewHolder) -> Unit,
+            color: Int,
+            width: Int,
+            sizeMultiplier: Float
+        ) {
+            emojiView.layoutParams.width = width
+            emojiView.setTextColor(color)
+            emojiView.setTextSizeMultiplier(sizeMultiplier)
+            emojiView.willDrawVariantIndicator = false
+            emojiView.emoji = item.emojiItem
+
+            if (reordering) {
+                val radius = 8f * emojiView.resources.displayMetrics.density
+                emojiView.background = GradientDrawable().apply {
+                    cornerRadius = radius
+                    setColor(reorderTileColor)
+                }
+                emojiView.setOnClickListener(null)
+                emojiView.setOnLongClickListener(null)
+                emojiView.isClickable = false
+                emojiView.isLongClickable = false
+                emojiView.setOnTouchListener { _, event ->
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                        onStartDrag(this)
+                        true
+                    } else {
+                        false
+                    }
+                }
+            } else {
+                emojiView.background = AppCompatResources
+                    .getDrawable(emojiView.context, R.drawable.ripple_emoji_view)
+                    ?.mutate()
+                    ?.apply { setTint(rippleColor) }
+                emojiView.setOnTouchListener(null)
+                emojiView.isClickable = true
+                emojiView.setOnClickListener {
+                    it.sendAccessibilityEvent(AccessibilityEvent.TYPE_ANNOUNCEMENT)
+                    onFavoriteClick(item.favorite)
+                }
+                emojiView.isLongClickable = true
+                emojiView.setOnLongClickListener {
+                    onFavoriteRemove(item.favorite)
+                    true
+                }
+            }
+        }
+    }
 
     internal inner class CategoryViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         fun bind(item: CategoryItem) {
-            itemView.layoutParams.width = emojiCellWidth * 9
+            itemView.layoutParams.width = ViewGroup.LayoutParams.MATCH_PARENT
             itemView.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
 
             val localizedName = localizedCategoryNameMap[item.title]?.let { itemView.context.getString(it) } ?: item.title
+            val titleView = itemView.findViewById<TextView>(R.id.text_section)
+            titleView.text = localizedName
+            titleView.setTextColor(contentColor.toArgb())
 
-            itemView.findViewById<TextView>(R.id.text_section).text = localizedName
-            itemView.findViewById<TextView>(R.id.text_section).setTextColor(contentColor.toArgb())
+            val actionBtn = itemView.findViewById<TextView>(R.id.action_button)
+            if (item.title == FavoritesCategoryTitle && (favoriteCount > 1 || isReordering)) {
+                val radius = 14f * itemView.resources.displayMetrics.density
+                actionBtn.visibility = View.VISIBLE
+                actionBtn.text = if (isReordering) "Done" else "Reorder"
+                actionBtn.setTextColor(if (isReordering) onAccentColor.toArgb() else contentColor.toArgb())
+                actionBtn.background = GradientDrawable().apply {
+                    cornerRadius = radius
+                    setColor(if (isReordering) accentColor.toArgb() else reorderTileColor.toArgb())
+                }
+                actionBtn.setOnClickListener { onToggleReorder() }
+            } else {
+                actionBtn.visibility = View.GONE
+                actionBtn.setOnClickListener(null)
+            }
         }
     }
 
@@ -316,28 +476,55 @@ class EmojiGridAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         return when (viewType) {
             VIEW_EMOJI -> EmojiViewHolder(parent.context, width = emojiCellWidth, height = emojiCellWidth, rippleColor = rippleColor.toArgb(), emojiTypeface = emojiTypeface)
+            VIEW_FAVORITE -> FavoriteViewHolder(
+                parent.context,
+                rippleColor = rippleColor.toArgb(),
+                reorderTileColor = reorderTileColor.toArgb(),
+                emojiTypeface = emojiTypeface,
+                width = emojiCellWidth,
+                height = emojiCellWidth
+            )
             VIEW_CATEGORY -> CategoryViewHolder(LayoutInflater.from(parent.context).inflate(R.layout.emoji_category, parent, false))
             else -> throw RuntimeException("Unknown viewType $viewType")
         }
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-        val item = getItem(position)
-        if(item is EmojiItemItem && holder is EmojiViewHolder) {
-            holder.bindEmoji(item.emoji, onClick, onSelectSkinTone, onToggleFavorite, contentColor.toArgb(),
-                if(item.isWide()) (emojiCellWidth * wideCellWidth).roundToInt() else emojiCellWidth,
-                if(item.isWide()) 0.8f else 1.0f
+        val item = currentItems[position]
+        if (item is EmojiItemItem && holder is EmojiViewHolder) {
+            holder.bindEmoji(
+                item.emoji, onClick, onSelectSkinTone, onToggleFavorite, contentColor.toArgb(),
+                if (item.isWide()) (emojiCellWidth * wideCellWidth).roundToInt() else emojiCellWidth,
+                if (item.isWide()) 0.8f else 1.0f
             )
-        }else if(item is CategoryItem && holder is CategoryViewHolder) {
+        } else if (item is FavoriteItemItem && holder is FavoriteViewHolder) {
+            val isWide = item.isWide()
+            holder.bindFavorite(
+                item = item,
+                reordering = isReordering,
+                onFavoriteClick = onFavoriteClick,
+                onFavoriteRemove = onFavoriteRemove,
+                onStartDrag = onStartDrag,
+                color = contentColor.toArgb(),
+                width = if (isWide) (emojiCellWidth * wideCellWidth).roundToInt() else emojiCellWidth,
+                sizeMultiplier = when {
+                    isWide -> 0.52f
+                    item.favorite.type == FavoriteGlyphType.Symbol -> 0.72f
+                    else -> 1.0f
+                }
+            )
+        } else if (item is CategoryItem && holder is CategoryViewHolder) {
             holder.bind(item)
         }
     }
 
+    override fun getItemCount(): Int = currentItems.size
+
     override fun getItemViewType(position: Int): Int {
-        val item = getItem(position)
-        return when(item) {
+        return when (currentItems[position]) {
             is CategoryItem -> VIEW_CATEGORY
             is EmojiItemItem -> VIEW_EMOJI
+            is FavoriteItemItem -> VIEW_FAVORITE
         }
     }
 }
@@ -395,6 +582,12 @@ fun Emojis(
     onClick: (EmojiItem) -> Unit,
     onToggleFavorite: (EmojiItem) -> Unit = {},
     isFavorite: (String) -> Boolean = { false },
+    onFavoriteClick: (FavoriteGlyph) -> Unit = {},
+    onFavoriteRemove: (FavoriteGlyph) -> Unit = {},
+    onFavoritesReordered: (List<FavoriteGlyph>) -> Unit = {},
+    isReorderingFavorites: Boolean = false,
+    onToggleReorderFavorites: () -> Unit = {},
+    favoritesCount: Int = 0,
     modifier: Modifier = Modifier,
     emojiMap: Map<String, EmojiItem>,
     currentCategory: MutableState<CategoryItem>,
@@ -412,10 +605,14 @@ fun Emojis(
     var popupIsActive by rememberSaveable { mutableStateOf(false) }
 
     val color = LocalKeyboardScheme.current.onKeyboardContainer
+    val accentColor = MaterialTheme.colorScheme.primary
+    val onAccentColor = MaterialTheme.colorScheme.onPrimary
+    val reorderTileColor = LocalKeyboardScheme.current.keyboardSurface
 
     var wideEmojiWidth by remember { mutableIntStateOf(100) }
     val emojiTypeface = LocalCompatEmojiTypeface.current
     val rippleColor = LocalKeyboardScheme.current.keyboardContainerPressed
+    val touchHelperHolder = remember { arrayOfNulls<ItemTouchHelper>(1) }
     val emojiAdapter = remember {
         EmojiGridAdapter(
             onClick = onClick,
@@ -424,16 +621,93 @@ fun Emojis(
                 popupIsActive = true
             },
             onToggleFavorite = onToggleFavorite,
+            onFavoriteClick = onFavoriteClick,
+            onFavoriteRemove = onFavoriteRemove,
+            onToggleReorder = onToggleReorderFavorites,
+            onStartDrag = { vh -> touchHelperHolder[0]?.startDrag(vh) },
             emojiCellWidth = emojiWidth,
             contentColor = color,
             wideCellWidth = wideEmojiWidth / 100.0f,
             emojiTypeface = emojiTypeface,
-            rippleColor = rippleColor
+            rippleColor = rippleColor,
+            accentColor = accentColor,
+            onAccentColor = onAccentColor,
+            reorderTileColor = reorderTileColor,
         )
     }
 
-    LaunchedEffect(emojis) {
-        emojiAdapter.submitList(emojis)
+    val itemTouchHelper = remember(emojiAdapter) {
+        var didMoveInDrag = false
+        ItemTouchHelper(object : ItemTouchHelper.Callback() {
+            override fun getMovementFlags(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder
+            ): Int {
+                return if (emojiAdapter.isReordering && viewHolder.itemViewType == VIEW_FAVORITE) {
+                    makeMovementFlags(
+                        ItemTouchHelper.UP or ItemTouchHelper.DOWN or ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT,
+                        0
+                    )
+                } else {
+                    0
+                }
+            }
+
+            override fun canDropOver(
+                recyclerView: RecyclerView,
+                current: RecyclerView.ViewHolder,
+                target: RecyclerView.ViewHolder
+            ): Boolean {
+                return target.itemViewType == VIEW_FAVORITE
+            }
+
+            override fun isLongPressDragEnabled(): Boolean = false
+
+            override fun isItemViewSwipeEnabled(): Boolean = false
+
+            override fun onMove(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+                target: RecyclerView.ViewHolder
+            ): Boolean {
+                if (viewHolder.itemViewType != VIEW_FAVORITE || target.itemViewType != VIEW_FAVORITE) {
+                    return false
+                }
+                val moved = emojiAdapter.moveFavoriteItem(
+                    viewHolder.adapterPosition,
+                    target.adapterPosition
+                )
+                if (moved) didMoveInDrag = true
+                return moved
+            }
+
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {}
+
+            override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
+                super.onSelectedChanged(viewHolder, actionState)
+                if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
+                    didMoveInDrag = false
+                    viewHolder?.itemView?.animate()?.scaleX(1.12f)?.scaleY(1.12f)?.alpha(0.9f)?.setDuration(100)?.start()
+                }
+            }
+
+            override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+                super.clearView(recyclerView, viewHolder)
+                viewHolder.itemView.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(100).start()
+                if (didMoveInDrag) {
+                    didMoveInDrag = false
+                    onFavoritesReordered(emojiAdapter.extractCurrentFavorites())
+                }
+            }
+        }).also { touchHelperHolder[0] = it }
+    }
+
+    LaunchedEffect(emojis, favoritesCount) {
+        emojiAdapter.submitItems(emojis, favoritesCount)
+    }
+
+    LaunchedEffect(isReorderingFavorites) {
+        emojiAdapter.setReordering(isReorderingFavorites)
     }
 
     var viewWidth by remember { mutableIntStateOf(0) }
@@ -452,9 +726,10 @@ fun Emojis(
                     layoutManager = GridLayoutManager(context, 800).apply {
                         spanSizeLookup = object : SpanSizeLookup() {
                             override fun getSpanSize(position: Int): Int {
-                                val item = emojiAdapter.currentList[position]
-                                return when(item) {
-                                    is EmojiItemItem -> if(item.isWide()) wideEmojiWidth else 100
+                                if (position !in emojiAdapter.currentItems.indices) return spanCount
+                                return when (val item = emojiAdapter.currentItems[position]) {
+                                    is EmojiItemItem -> if (item.isWide()) wideEmojiWidth else 100
+                                    is FavoriteItemItem -> if (item.isWide()) wideEmojiWidth else 100
                                     is CategoryItem -> spanCount
                                 }
                             }
@@ -462,21 +737,26 @@ fun Emojis(
                     }
 
                     adapter = emojiAdapter
+                    itemTouchHelper.attachToRecyclerView(this)
 
                     addOnScrollListener(object : RecyclerView.OnScrollListener() {
                         override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                             super.onScrolled(recyclerView, dx, dy)
+                            val list = emojiAdapter.currentItems
+                            if (list.isEmpty()) return
                             val layoutManager = recyclerView.layoutManager as GridLayoutManager
                             val firstVisiblePosition = layoutManager.findFirstVisibleItemPosition()
+                            if (firstVisiblePosition < 0) return
                             val lastVisiblePosition = layoutManager.findLastCompletelyVisibleItemPosition()
 
-                            val finalCategoryIndex = emojis.indexOfLast { it is CategoryItem }
-                            if(finalCategoryIndex == -1) return
+                            val finalCategoryIndex = list.indexOfLast { it is CategoryItem }
+                            if (finalCategoryIndex == -1) return
 
-                            if(finalCategoryIndex < lastVisiblePosition) {
-                                currentCategory.value = emojis[finalCategoryIndex] as CategoryItem
+                            if (finalCategoryIndex < lastVisiblePosition) {
+                                currentCategory.value = list[finalCategoryIndex] as CategoryItem
                             } else {
-                                val itm = emojis.subList(0, firstVisiblePosition + 1)
+                                val upper = (firstVisiblePosition + 1).coerceAtMost(list.size)
+                                val itm = list.subList(0, upper)
                                     .lastOrNull { it is CategoryItem }
 
                                 if (itm != null) {
@@ -501,7 +781,7 @@ fun Emojis(
                 }
 
                 jumpCategory.value?.let { item ->
-                    val idx = emojis.indexOf(item)
+                    val idx = emojiAdapter.currentItems.indexOf(item)
                     if (idx != -1) {
                         it.post {
                             (it.layoutManager as GridLayoutManager).scrollToPositionWithOffset(
@@ -669,6 +949,7 @@ fun EmojiNavigation(
 }
 
 val iconMap = mapOf(
+    FavoritesCategoryTitle to R.drawable.ic_emoji_favorites,
     "Recent" to R.drawable.ic_emoji_recents_activated_lxx_dark,
     "Smileys & Emotion" to R.drawable.smileys_and_emotion,
     "People & Body" to R.drawable.people_and_body,
@@ -683,6 +964,7 @@ val iconMap = mapOf(
 )
 
 val localizedCategoryNameMap = mapOf(
+    FavoritesCategoryTitle to R.string.action_emoji_category_favorites,
     "Recent" to R.string.action_emoji_category_most_recently_used,
     "Smileys & Emotion" to R.string.action_emoji_category_smileys_emotion,
     "People & Body" to R.string.action_emoji_category_people_body,
@@ -818,6 +1100,12 @@ fun EmojiGrid(
     searchFilter: String,
     onToggleFavorite: (EmojiItem) -> Unit = {},
     isFavorite: (String) -> Boolean = { false },
+    favorites: List<FavoriteGlyph> = emptyList(),
+    onFavoriteClick: (FavoriteGlyph) -> Unit = {},
+    onFavoriteRemove: (FavoriteGlyph) -> Unit = {},
+    onFavoritesReordered: (List<FavoriteGlyph>) -> Unit = {},
+    isReorderingFavorites: Boolean = false,
+    onToggleReorderFavorites: () -> Unit = {},
 ) {
     val context = LocalContext.current
 
@@ -848,11 +1136,32 @@ fun EmojiGrid(
         }
     }
 
-    val currentCategory = remember { mutableStateOf(CategoryItem("Recent")) }
+    val currentCategory = remember {
+        mutableStateOf(
+            if (favorites.isNotEmpty()) CategoryItem(FavoritesCategoryTitle)
+            else CategoryItem("Recent")
+        )
+    }
     val jumpCategory: MutableState<CategoryItem?> = remember { mutableStateOf(null) }
 
 
     var emojiList = buildList<EmojiViewItem> {
+        if (!isSearching && favorites.isNotEmpty()) {
+            add(CategoryItem(FavoritesCategoryTitle))
+            favorites.forEach { fav ->
+                val baseEmoji = emojiMap[fav.value]
+                val item = baseEmoji ?: EmojiItem(
+                    emoji = fav.value,
+                    description = "",
+                    category = when (fav.type) {
+                        FavoriteGlyphType.AsciiEmoji -> "ASCII"
+                        else -> FavoritesCategoryTitle
+                    },
+                    skinTones = false,
+                )
+                add(FavoriteItemItem(fav, item.copy(skinTones = false)))
+            }
+        }
         if(recentEmojis.isNotEmpty()) {
             add(CategoryItem("Recent"))
             addAll(recentEmojis.map { EmojiItemItem(it) })
@@ -885,6 +1194,12 @@ fun EmojiGrid(
         }
     }
 
+    val navCategories = buildList {
+        if (favorites.isNotEmpty()) add(CategoryItem(FavoritesCategoryTitle))
+        add(CategoryItem("Recent"))
+        addAll(categorizedEmojis.filterIsInstance<CategoryItem>())
+    }
+
     Column {
         Emojis(
             modifier = Modifier
@@ -899,6 +1214,12 @@ fun EmojiGrid(
             onClick = onClick,
             onToggleFavorite = onToggleFavorite,
             isFavorite = isFavorite,
+            onFavoriteClick = onFavoriteClick,
+            onFavoriteRemove = onFavoriteRemove,
+            onFavoritesReordered = onFavoritesReordered,
+            isReorderingFavorites = isReorderingFavorites,
+            onToggleReorderFavorites = onToggleReorderFavorites,
+            favoritesCount = favorites.size,
             emojiMap = emojiMap,
             currentCategory = currentCategory,
             jumpCategory = jumpCategory
@@ -909,9 +1230,7 @@ fun EmojiGrid(
                 showKeys = !keyboardShown,
                 onExit = onExit,
                 onBackspace = onBackspace,
-                categories = listOf(
-                    CategoryItem("Recent")
-                ) + categorizedEmojis.filterIsInstance<CategoryItem>(),
+                categories = navCategories,
                 activeCategoryItem = currentCategory.value,
                 goToCategory = {
                     jumpCategory.value = it
@@ -1217,11 +1536,8 @@ val EmojiAction = Action(
         object : ActionWindow() {
             private val searchText = mutableStateOf("")
             private val searching = mutableStateOf(false)
-            private val activeTab = mutableStateOf(
-                if (PersistentEmojiState.favoriteGlyphs.value.isNotEmpty()) EmojiPanelTab.Favorites
-                else EmojiPanelTab.Emoji
-            )
-            private val userSwitchedTab = mutableStateOf(false)
+            private val activeTab = mutableStateOf(EmojiPanelTab.Emoji)
+            private val reorderingFavorites = mutableStateOf(false)
             private val favoriteToast = mutableStateOf<Pair<Int, String>?>(null)
             private var toastSeq = 0
 
@@ -1234,22 +1550,12 @@ val EmojiAction = Action(
             override fun WindowContents(keyboardShown: Boolean) {
                 val view = LocalView.current
                 val context = LocalContext.current
-                val locales = remember { manager.getActiveLocales() }
 
                 LaunchedEffect(Unit) {
                     if (!PersistentEmojiState.favoritesLoaded) {
                         val loaded = context.getFavoriteGlyphs()
                         PersistentEmojiState.favoriteGlyphs.value = loaded
                         PersistentEmojiState.favoritesLoaded = true
-                        if (loaded.isNotEmpty() && !userSwitchedTab.value) {
-                            activeTab.value = EmojiPanelTab.Favorites
-                        }
-                    }
-                }
-
-                LaunchedEffect(searching.value, activeTab.value, locales) {
-                    if (searching.value && activeTab.value == EmojiPanelTab.Favorites) {
-                        locales.forEach { PersistentEmojiState.loadTranslationsForLanguage(context, it) }
                     }
                 }
 
@@ -1289,74 +1595,15 @@ val EmojiAction = Action(
                 }
 
                 val favoritesList = PersistentEmojiState.favoriteGlyphs.value
-                val favSet = remember(favoritesList) { favoritesList.map { it.value }.toSet() }
-                val favoriteEmojiTranslations = if (searching.value && activeTab.value == EmojiPanelTab.Favorites) {
-                    PersistentEmojiState.getTranslationForLocales(locales)
-                } else {
-                    null
-                }
-                val favoriteEmojiKeywords = remember(favoriteEmojiTranslations) {
-                    { fav: FavoriteGlyph ->
-                        if (fav.type == FavoriteGlyphType.Emoji || fav.type == FavoriteGlyphType.AsciiEmoji) {
-                            val v = fav.value
-                            val stripped = v.stripVariationSelector16()
-                            val translated = favoriteEmojiTranslations?.let {
-                                it.emojiToNames[v]?.names
-                                    ?: it.emojiToNames[stripped]?.names
-                                    ?: it.emojiToNames[v + "\uFE0F"]?.names
-                            }
-                            val fallbackDesc = PersistentEmojiState.emojiMap[v]?.description
-                                ?: PersistentEmojiState.emojiMap[stripped]?.description
-                            when {
-                                translated != null -> translated
-                                fallbackDesc != null -> listOf(fallbackDesc)
-                                else -> emptyList()
-                            }
-                        } else {
-                            emptyList()
-                        }
+                LaunchedEffect(favoritesList.size) {
+                    if (favoritesList.size <= 1) {
+                        reorderingFavorites.value = false
                     }
                 }
+                val favSet = remember(favoritesList) { favoritesList.map { it.value }.toSet() }
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     when (activeTab.value) {
-                        EmojiPanelTab.Favorites -> {
-                            FavoritesGlyphGrid(
-                                items = favoritesList,
-                                onSelect = { fav ->
-                                    when (fav.type) {
-                                        FavoriteGlyphType.AsciiEmoji -> {
-                                            manager.typeTextSurroundedByWhitespace(fav.value)
-                                            if (!IncognitoMode.isEnabled()) {
-                                                manager.getLifecycleScope().launch {
-                                                    manager.getContext().useEmoji(fav.value)
-                                                }
-                                            }
-                                        }
-                                        FavoriteGlyphType.Emoji -> {
-                                            manager.typeText(fav.value)
-                                            if (!IncognitoMode.isEnabled()) {
-                                                manager.getLifecycleScope().launch {
-                                                    manager.getContext().useEmoji(fav.value)
-                                                }
-                                            }
-                                        }
-                                        FavoriteGlyphType.Kaomoji,
-                                        FavoriteGlyphType.Symbol -> {
-                                            manager.typeText(fav.value)
-                                        }
-                                    }
-                                    manager.performHapticAndAudioFeedback(Constants.CODE_EMOJI, view)
-                                },
-                                onRemove = toggleFav,
-                                leadingNav = if (!keyboardShown) ({ LettersKey(onExit) }) else null,
-                                trailingNav = if (!keyboardShown) ({ BackspaceKey(onBackspace) }) else null,
-                                isSearching = searching.value,
-                                searchFilter = searchText.value,
-                                showBottomBar = !searching.value,
-                                extraKeywords = favoriteEmojiKeywords,
-                            )
-                        }
                         EmojiPanelTab.Emoji -> {
                             PersistentEmojiState.emojis.value?.let { emojis ->
                                 EmojiGrid(
@@ -1393,6 +1640,46 @@ val EmojiAction = Action(
                                         toggleFav(FavoriteGlyph(type, item.emoji))
                                     },
                                     isFavorite = { emoji -> emoji in favSet },
+                                    favorites = favoritesList,
+                                    onFavoriteClick = { fav ->
+                                        when (fav.type) {
+                                            FavoriteGlyphType.AsciiEmoji -> {
+                                                manager.typeTextSurroundedByWhitespace(fav.value)
+                                                if (!IncognitoMode.isEnabled()) {
+                                                    manager.getLifecycleScope().launch {
+                                                        manager.getContext().useEmoji(fav.value)
+                                                    }
+                                                }
+                                            }
+                                            FavoriteGlyphType.Emoji -> {
+                                                manager.typeText(fav.value)
+                                                if (!IncognitoMode.isEnabled()) {
+                                                    manager.getLifecycleScope().launch {
+                                                        manager.getContext().useEmoji(fav.value)
+                                                    }
+                                                }
+                                            }
+                                            FavoriteGlyphType.Kaomoji,
+                                            FavoriteGlyphType.Symbol -> {
+                                                manager.typeText(fav.value)
+                                            }
+                                        }
+                                        manager.performHapticAndAudioFeedback(Constants.CODE_EMOJI, view)
+                                    },
+                                    onFavoriteRemove = toggleFav,
+                                    onFavoritesReordered = { newOrder ->
+                                        PersistentEmojiState.favoriteGlyphs.value = newOrder
+                                        val ctx = manager.getContext()
+                                        if (!ctx.isDeviceLocked) {
+                                            manager.getLifecycleScope().launch {
+                                                ctx.setFavoriteGlyphs(newOrder)
+                                            }
+                                        }
+                                    },
+                                    isReorderingFavorites = reorderingFavorites.value,
+                                    onToggleReorderFavorites = {
+                                        reorderingFavorites.value = !reorderingFavorites.value
+                                    },
                                 )
                             }
                         }
@@ -1488,7 +1775,7 @@ val EmojiAction = Action(
                                     else LocalKeyboardScheme.current.onKeyboardContainer,
                                     shape = RoundedCornerShape(16.dp),
                                     onClick = {
-                                        userSwitchedTab.value = true
+                                        reorderingFavorites.value = false
                                         activeTab.value = tab
                                     }
                                 ) {
@@ -1504,7 +1791,10 @@ val EmojiAction = Action(
                         }
                     }
 
-                    IconButton(onClick = { searching.value = true }) {
+                    IconButton(onClick = {
+                        reorderingFavorites.value = false
+                        searching.value = true
+                    }) {
                         Icon(
                             Icons.Default.Search,
                             contentDescription = stringResource(R.string.action_emoji_search_for_emojis)

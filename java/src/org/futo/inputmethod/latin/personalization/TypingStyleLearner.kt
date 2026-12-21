@@ -2,6 +2,8 @@ package org.futo.inputmethod.latin.personalization
 
 import android.content.Context
 import android.net.Uri
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -10,9 +12,12 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.futo.inputmethod.latin.ExpandableBinaryDictionary
 import org.futo.inputmethod.latin.NgramContext
+import org.futo.inputmethod.latin.Subtypes
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
 import java.util.Locale
+import java.util.UUID
 import java.util.zip.ZipInputStream
 import kotlin.math.ln
 import kotlin.math.max
@@ -40,6 +45,10 @@ object TypingStyleLearner {
     private const val MAX_UNIGRAMS = 3_500
     private const val MAX_BIGRAMS = 5_000
     private const val MAX_UNCOMPRESSED_ENTRY_BYTES = 25 * 1024 * 1024
+    internal const val MAX_IMPORT_SNAPSHOTS = 5
+    private const val SNAPSHOT_DIR_NAME = "typing_style_snapshots"
+    private const val HISTORY_FILE_NAME = "history.json"
+    private val historyJson = Json { ignoreUnknownKeys = true }
 
     private val WHATSAPP_ANDROID = Regex(
         """^\d{1,4}[/.\-]\d{1,2}[/.\-]\d{2,4},\s*\d{1,2}:\d{2}(?::\d{2})?\s*(?:[AP]M)?\s*-\s*([^:]+):\s?(.*)$""",
@@ -101,6 +110,7 @@ object TypingStyleLearner {
         val messages: List<ParsedMessage>,
         val senderCounts: List<Pair<String, Int>>,
         val contactNames: Set<String>,
+        val fileNames: List<String> = emptyList(),
     )
 
     data class LearnedData(
@@ -115,15 +125,81 @@ object TypingStyleLearner {
         val messagesProcessed: Int,
         val saved: Boolean,
         val errorMessage: String? = null,
+        val historyEntryId: String? = null,
     )
+
+    @Serializable
+    data class ImportHistoryEntry(
+        val id: String,
+        val timestampMs: Long,
+        val localeKey: String,
+        val languageName: String,
+        val fileNames: List<String>,
+        val sendersSummary: String,
+        val wordsLearned: Int,
+        val bigramsLearned: Int,
+        val messagesProcessed: Int,
+    )
+
+    internal fun pruneHistoryForNewEntry(
+        existing: List<ImportHistoryEntry>,
+        added: ImportHistoryEntry,
+        maxCount: Int = MAX_IMPORT_SNAPSHOTS,
+    ): Pair<List<ImportHistoryEntry>, List<ImportHistoryEntry>> {
+        val combined = (listOf(added) + existing.filterNot { it.id == added.id })
+            .sortedByDescending { it.timestampMs }
+        val kept = combined.take(maxCount)
+        val dropped = combined.drop(maxCount)
+        return kept to dropped
+    }
+
+    internal fun removeHistoryEntriesOnRestore(
+        existing: List<ImportHistoryEntry>,
+        restoredId: String,
+    ): Pair<List<ImportHistoryEntry>, List<ImportHistoryEntry>> {
+        val target = existing.firstOrNull { it.id == restoredId } ?: return existing to emptyList()
+        val (removed, kept) = existing.partition {
+            it.id == restoredId || (it.localeKey == target.localeKey && it.timestampMs >= target.timestampMs)
+        }
+        return kept to removed
+    }
+
+    fun countMatchedMessages(
+        scan: ScanResult,
+        selectedSenders: Set<String>,
+        includeOtherSenders: Boolean = false,
+    ): Int {
+        val selectedFolded = selectedSenders.map { it.trim().lowercase(Locale.ROOT) }.toSet()
+        var count = 0
+        for (msg in scan.messages) {
+            if (msg.isWordList) {
+                count++
+                continue
+            }
+            val sender = msg.sender?.trim()?.lowercase(Locale.ROOT)
+            val included = when {
+                sender == null -> true
+                sender in selectedFolded -> true
+                includeOtherSenders -> true
+                else -> false
+            }
+            if (!included) continue
+            val lowMsg = msg.text.lowercase(Locale.ROOT)
+            if (lowMsg.isBlank() || SYSTEM_MARKERS.any { it in lowMsg }) continue
+            count++
+        }
+        return count
+    }
 
     fun scanUris(context: Context, uris: List<Uri>): ScanResult {
         val formats = linkedSetOf<ExportFormat>()
         val messages = mutableListOf<ParsedMessage>()
         val contactNames = linkedSetOf<String>()
+        val fileNames = mutableListOf<String>()
 
         for (uri in uris) {
             val fileName = resolveFileName(context, uri)
+            fileNames.add(fileName)
             extractContactFromFileName(fileName)?.let { contactNames.add(it) }
             context.contentResolver.openInputStream(uri)?.use { stream ->
                 scanStream(fileName, stream, formats, messages, contactNames)
@@ -144,6 +220,7 @@ object TypingStyleLearner {
             messages = messages,
             senderCounts = sortedSenders,
             contactNames = contactNames,
+            fileNames = fileNames,
         )
     }
 
@@ -166,6 +243,7 @@ object TypingStyleLearner {
                 .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
                 .map { it.key to it.value },
             contactNames = contactNames,
+            fileNames = listOf(fileName),
         )
     }
 
@@ -749,6 +827,117 @@ object TypingStyleLearner {
             messagesProcessed = learned.messagesProcessed,
             saved = true,
         )
+    }
+
+    private fun snapshotsRoot(context: Context): File = File(context.filesDir, SNAPSHOT_DIR_NAME)
+
+    private fun historyFile(context: Context): File = File(snapshotsRoot(context), HISTORY_FILE_NAME)
+
+    private fun snapshotDir(context: Context, id: String): File = File(snapshotsRoot(context), id)
+
+    private fun writeHistory(context: Context, entries: List<ImportHistoryEntry>) {
+        val root = snapshotsRoot(context)
+        root.mkdirs()
+        val tmp = File(root, "$HISTORY_FILE_NAME.tmp")
+        val target = historyFile(context)
+        tmp.writeText(historyJson.encodeToString(entries))
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
+    }
+
+    fun listImportHistory(context: Context): List<ImportHistoryEntry> {
+        val file = historyFile(context)
+        if (!file.isFile) return emptyList()
+        return try {
+            val decoded = historyJson.decodeFromString<List<ImportHistoryEntry>>(file.readText())
+            decoded
+                .filter { snapshotDir(context, it.id).isDirectory }
+                .sortedByDescending { it.timestampMs }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    /**
+     * Snapshots the current [UserHistoryDictionary] for [locale] before applying [learned],
+     * keeping up to [MAX_IMPORT_SNAPSHOTS] metadata-only rollback points.
+     * Must be called off the main thread.
+     */
+    fun applyToUserHistoryWithBackup(
+        context: Context,
+        locale: Locale,
+        localeKey: String,
+        languageName: String,
+        fileNames: List<String>,
+        sendersSummary: String,
+        learned: LearnedData,
+    ): ApplyResult {
+        if (learned.unigrams.isEmpty() && learned.bigrams.isEmpty()) {
+            return ApplyResult(
+                wordsLearned = 0,
+                bigramsLearned = 0,
+                messagesProcessed = learned.messagesProcessed,
+                saved = false,
+                errorMessage = "No repeated words found for the selected sender(s). Try selecting more messages or enabling other senders.",
+            )
+        }
+        val id = UUID.randomUUID().toString()
+        val backupDir = snapshotDir(context, id)
+        val dict = PersonalizationHelper.getUserHistoryDictionary(context, locale, null)
+        if (!dict.snapshotToDirectory(backupDir)) {
+            backupDir.deleteRecursively()
+            return ApplyResult(
+                wordsLearned = 0,
+                bigramsLearned = 0,
+                messagesProcessed = learned.messagesProcessed,
+                saved = false,
+                errorMessage = "Could not create a backup snapshot before importing into $languageName.",
+            )
+        }
+
+        val res = applyToUserHistory(context, locale, learned)
+        if (!res.saved) {
+            backupDir.deleteRecursively()
+            return res
+        }
+
+        val entry = ImportHistoryEntry(
+            id = id,
+            timestampMs = System.currentTimeMillis(),
+            localeKey = localeKey,
+            languageName = languageName,
+            fileNames = fileNames,
+            sendersSummary = sendersSummary,
+            wordsLearned = res.wordsLearned,
+            bigramsLearned = res.bigramsLearned,
+            messagesProcessed = res.messagesProcessed,
+        )
+        val (kept, dropped) = pruneHistoryForNewEntry(listImportHistory(context), entry)
+        dropped.forEach { snapshotDir(context, it.id).deleteRecursively() }
+        writeHistory(context, kept)
+        return res.copy(historyEntryId = id)
+    }
+
+    /**
+     * Restores the [UserHistoryDictionary] snapshot recorded before [entryId] and removes that
+     * entry plus any newer imports for the same language. Must be called off the main thread.
+     */
+    fun restoreImportSnapshot(context: Context, entryId: String): ImportHistoryEntry? {
+        val current = listImportHistory(context)
+        val target = current.firstOrNull { it.id == entryId } ?: return null
+        val backupDir = snapshotDir(context, target.id)
+        if (!backupDir.isDirectory) return null
+
+        val locale = Subtypes.getLocale(target.localeKey)
+        val dict = PersonalizationHelper.getUserHistoryDictionary(context, locale, null)
+        if (!dict.restoreFromDirectory(backupDir)) return null
+
+        val (kept, removed) = removeHistoryEntriesOnRestore(current, target.id)
+        removed.forEach { snapshotDir(context, it.id).deleteRecursively() }
+        writeHistory(context, kept)
+        return target
     }
 
     private fun resolveFileName(context: Context, uri: Uri): String {

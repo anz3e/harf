@@ -12,6 +12,8 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -203,5 +205,41 @@ public class ExpandableBinaryDictionaryBatchUpdateTest {
         assertEquals(0, result.bigramsInserted);
         assertFalse(result.flushed);
         assertEquals(0, dict.createCalls);
+    }
+
+    @Test
+    public void snapshotAndRestoreRoundTripExistingDictFile() throws Exception {
+        installSingleThreadTestExecutor();
+        final File dictFile = new File(tempFolder.getRoot(), "user_history.dict");
+        Files.write(dictFile.toPath(), "before-import".getBytes(StandardCharsets.UTF_8));
+        final File backupDir = new File(tempFolder.getRoot(), "backup_existing");
+        final FakeExpandableBinaryDictionary dict = new FakeExpandableBinaryDictionary(dictFile);
+
+        assertTrue(dict.snapshotToDirectory(backupDir));
+        assertTrue(new File(backupDir, "dict").isFile());
+
+        Files.write(dictFile.toPath(), "after-import".getBytes(StandardCharsets.UTF_8));
+        assertTrue(dict.restoreFromDirectory(backupDir));
+        assertEquals("before-import",
+                new String(Files.readAllBytes(dictFile.toPath()), StandardCharsets.UTF_8));
+        assertTrue(dict.loadCalls >= 1);
+        assertTrue(dict.loaded);
+    }
+
+    @Test
+    public void snapshotAndRestoreMissingDictUsesEmptyMarkerAndRecreates() throws Exception {
+        installSingleThreadTestExecutor();
+        final File dictFile = new File(tempFolder.getRoot(), "fresh_history.dict");
+        final File backupDir = new File(tempFolder.getRoot(), "backup_empty");
+        final FakeExpandableBinaryDictionary dict = new FakeExpandableBinaryDictionary(dictFile);
+
+        assertTrue(dict.snapshotToDirectory(backupDir));
+        assertTrue(new File(backupDir, "empty.marker").isFile());
+
+        Files.write(dictFile.toPath(), "imported-junk".getBytes(StandardCharsets.UTF_8));
+        assertTrue(dict.restoreFromDirectory(backupDir));
+        assertEquals(1, dict.createCalls);
+        assertTrue(dictFile.exists());
+        assertEquals(0L, dictFile.length());
     }
 }

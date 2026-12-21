@@ -1,7 +1,6 @@
 package org.futo.inputmethod.latin.uix
 
 import org.futo.inputmethod.latin.uix.actions.emoji.EmojiPanelTab
-import org.futo.inputmethod.latin.uix.actions.emoji.filterFavoriteGlyphs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -26,8 +25,12 @@ class InlineAndFavoritesTest {
     }
 
     @Test
-    fun favoriteGlyphsSerializeToggleAndSearchCleanly() {
-        assertEquals(EmojiPanelTab.Favorites, EmojiPanelTab.entries.first())
+    fun favoriteGlyphsSerializeToggleAndReorderCleanly() {
+        // Favorites now live inline above Recents inside the Emoji tab instead of a separate tab.
+        assertEquals(
+            listOf(EmojiPanelTab.Emoji, EmojiPanelTab.Kaomoji, EmojiPanelTab.Symbols),
+            EmojiPanelTab.entries
+        )
 
         val initial = listOf(
             FavoriteGlyph(FavoriteGlyphType.Emoji, "😂"),
@@ -55,17 +58,17 @@ class InlineAndFavoritesTest {
         assertEquals(FavoriteToggleStatus.Full, overCap.status)
         assertEquals(FavoriteGlyphLimit, overCap.items.size)
 
-        // Search matches kaomoji/symbol catalogs AND extra emoji keywords
-        val arrowMatches = filterFavoriteGlyphs(initial, isSearching = true, query = "arrow")
-        assertEquals(listOf(FavoriteGlyph(FavoriteGlyphType.Symbol, "→")), arrowMatches)
-        val shrugMatches = filterFavoriteGlyphs(initial, isSearching = true, query = "shrug")
-        assertEquals(listOf(FavoriteGlyph(FavoriteGlyphType.Kaomoji, "¯\\_(ツ)_/¯")), shrugMatches)
-        val emojiMatches = filterFavoriteGlyphs(
-            initial,
-            isSearching = true,
-            query = "joy",
-            extraKeywords = { fav -> if (fav.value == "😂") listOf("face with tears of joy", "laugh") else emptyList() },
-        )
-        assertEquals(listOf(FavoriteGlyph(FavoriteGlyphType.Emoji, "😂")), emojiMatches)
+        // Reorder forward, backward, bounds, and persistence order
+        val movedForward = moveFavoriteGlyphInList(initial, 0, 2)
+        assertEquals(listOf(initial[1], initial[2], initial[0], initial[3]), movedForward)
+        assertEquals(movedForward, parseFavoriteGlyphs(serializeFavoriteGlyphs(movedForward)))
+
+        val movedBackward = moveFavoriteGlyphInList(movedForward, 3, 1)
+        assertEquals(listOf(initial[1], initial[3], initial[2], initial[0]), movedBackward)
+
+        // Out-of-bounds and no-op moves return unchanged list
+        assertEquals(initial, moveFavoriteGlyphInList(initial, -1, 2))
+        assertEquals(initial, moveFavoriteGlyphInList(initial, 0, 99))
+        assertEquals(initial, moveFavoriteGlyphInList(initial, 1, 1))
     }
 }

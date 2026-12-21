@@ -86,6 +86,20 @@ internal fun toggleFavoriteGlyphInList(
     )
 }
 
+internal fun moveFavoriteGlyphInList(
+    items: List<FavoriteGlyph>,
+    fromIndex: Int,
+    toIndex: Int,
+): List<FavoriteGlyph> {
+    if (fromIndex !in items.indices || toIndex !in items.indices || fromIndex == toIndex) {
+        return items
+    }
+    val mutable = items.toMutableList()
+    val item = mutable.removeAt(fromIndex)
+    mutable.add(toIndex, item)
+    return mutable
+}
+
 object EmojiTracker {
     // Temporary for #2316 to fix recently used emojis
     private val patchEmoji = { em: String ->
@@ -134,5 +148,14 @@ object EmojiTracker {
             result = toggled
         }
         return result
+    }
+
+    suspend fun Context.setFavoriteGlyphs(items: List<FavoriteGlyph>): List<FavoriteGlyph> {
+        if (isDeviceLocked) return items
+        val normalized = items.distinctBy { it.value }.take(FavoriteGlyphLimit)
+        dataStore.edit { ds ->
+            ds[favoriteGlyphsKey] = serializeFavoriteGlyphs(normalized)
+        }
+        return normalized
     }
 }

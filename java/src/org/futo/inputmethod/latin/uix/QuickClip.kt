@@ -4,15 +4,18 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,7 +30,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment.Companion.CenterVertically
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
@@ -45,7 +51,12 @@ import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.common.Constants
 import org.futo.inputmethod.latin.uix.actions.clipboard.ClipboardEntry
 import org.futo.inputmethod.latin.uix.actions.clipboard.ClipboardQuickClipsEnabled
+import org.futo.inputmethod.latin.uix.actions.clipboard.ClipboardThumbCache
+import org.futo.inputmethod.latin.uix.actions.clipboard.ClipboardUtil
+import org.futo.inputmethod.latin.uix.actions.clipboard.clipboardDir
+import org.futo.inputmethod.latin.uix.actions.clipboard.createClipboardImageUri
 import org.futo.inputmethod.latin.uix.theme.Typography
+import java.io.File
 
 internal const val QUICK_CLIP_WINDOW_MS = 3L * 60L * 1000L
 internal const val MAX_QUICK_CLIPS = 4
@@ -96,6 +107,7 @@ data class QuickClipItem(
     val isSensitive: Boolean = false,
     val uri: Uri? = null,
     val mimeTypes: List<String> = emptyList(),
+    val backingFile: String? = null,
 )
 
 data class QuickClipState(
@@ -106,19 +118,24 @@ data class QuickClipState(
     val isSensitive: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val imageClipId: String = "",
+    val imageBackingFile: String? = null,
 ) {
     fun withoutClip(clipId: String): QuickClipState? {
         if (clipId.isEmpty()) return null
         val remainingTexts = texts.filterNot { it.clipId == clipId }
-        val remainingImage = if (imageClipId == clipId) null else image
-        val remainingImageMimes = if (remainingImage == null) emptyList() else imageMimeTypes
-        return if (remainingTexts.isEmpty() && remainingImage == null) {
+        val clearImage = imageClipId == clipId
+        val remainingImage = if (clearImage) null else image
+        val remainingImageBackingFile = if (clearImage) null else imageBackingFile
+        val hasImage = remainingImage != null || remainingImageBackingFile != null
+        val remainingImageMimes = if (hasImage) imageMimeTypes else emptyList()
+        return if (remainingTexts.isEmpty() && !hasImage) {
             null
         } else {
             copy(
                 texts = remainingTexts,
                 image = remainingImage,
                 imageMimeTypes = remainingImageMimes,
+                imageBackingFile = remainingImageBackingFile,
             )
         }
     }
@@ -130,23 +147,49 @@ fun QuickClipState?.filterIfDismissed(now: Long = System.currentTimeMillis()): Q
     if (this.validUntil > 0L && now > this.validUntil) return null
 
     val remainingTexts = texts.filterNot { it.clipId.isNotEmpty() && it.clipId in QuickClip.dismissedClipIds }
-    val remainingImage = if (imageClipId.isNotEmpty() && imageClipId in QuickClip.dismissedClipIds) null else image
-    val remainingImageMimes = if (remainingImage == null) emptyList() else imageMimeTypes
-    return if (remainingTexts.isEmpty() && remainingImage == null) {
+    val clearImage = imageClipId.isNotEmpty() && imageClipId in QuickClip.dismissedClipIds
+    val remainingImage = if (clearImage) null else image
+    val remainingImageBackingFile = if (clearImage) null else imageBackingFile
+    val hasImage = remainingImage != null || remainingImageBackingFile != null
+    val remainingImageMimes = if (hasImage) imageMimeTypes else emptyList()
+    return if (remainingTexts.isEmpty() && !hasImage) {
         null
-    } else if (remainingTexts.size == texts.size && remainingImage == image) {
+    } else if (remainingTexts.size == texts.size && remainingImage == image && remainingImageBackingFile == imageBackingFile) {
         this
     } else {
         copy(
             texts = remainingTexts,
             image = remainingImage,
             imageMimeTypes = remainingImageMimes,
+            imageBackingFile = remainingImageBackingFile,
         )
     }
 }
 
 @Composable
-private fun QuickClipPill(icon: Painter, contentDescription: String, text: String?, uri: Uri?, onActivate: () -> Unit) {
+private fun QuickClipPill(
+    icon: Painter,
+    contentDescription: String,
+    text: String?,
+    uri: Uri?,
+    backingFile: String? = null,
+    onActivate: () -> Unit
+) {
+    val context = LocalContext.current
+    val thumbBitmap = remember(backingFile) {
+        if (text == null && backingFile != null) {
+            val thumbnail = ClipboardUtil.thumbnailFor(File(context.clipboardDir, backingFile))
+            if (thumbnail.exists()) {
+                ClipboardThumbCache.getOrPut(thumbnail.name) {
+                    BitmapFactory.decodeFile(thumbnail.absolutePath)?.asImageBitmap()
+                }
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+    }
     Box(Modifier.fillMaxHeight().clickable {
         onActivate()
     }.padding(4.dp).clearAndSetSemantics {
@@ -168,7 +211,17 @@ private fun QuickClipPill(icon: Painter, contentDescription: String, text: Strin
 
                     if (text != null) {
                         Text(text.replace("\n", " "), style = Typography.Small)
-                    } else if (uri != null) {
+                    } else if (thumbBitmap != null) {
+                        Image(
+                            bitmap = thumbBitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(4.dp))
+                        )
+                    } else if (uri != null || backingFile != null) {
                         Icon(painterResource(R.drawable.image), contentDescription = null)
                     }
                 }
@@ -201,19 +254,27 @@ fun RowScope.QuickClipView(
 
     val view = LocalView.current
     LazyRow(Modifier.weight(1.0f)) {
-        state.image?.let { uri ->
+        if (state.image != null || state.imageBackingFile != null) {
             item {
                 QuickClipPill(
                     icon = painterResource(R.drawable.clipboard),
                     contentDescription = stringResource(R.string.quick_clip_image),
                     text = null,
-                    uri = uri
+                    uri = state.image,
+                    backingFile = state.imageBackingFile
                 ) {
                     val clipId = state.imageClipId
                     val remaining = state.withoutClip(clipId)
                     if (clipId.isNotEmpty()) QuickClip.markClipDismissed(clipId) else QuickClip.markQuickClipDismissed()
                     manager!!.performHapticAndAudioFeedback(Constants.CODE_TAB, view)
-                    manager!!.typeUri(uri, state.imageMimeTypes)
+                    val targetUri = state.imageBackingFile?.let { file ->
+                        state.imageMimeTypes.firstOrNull()?.let { mime ->
+                            createClipboardImageUri(context, file, mime)
+                        }
+                    } ?: state.image
+                    if (targetUri != null) {
+                        manager!!.typeUri(targetUri, state.imageMimeTypes)
+                    }
                     onItemUsed(remaining)
                 }
             }
@@ -221,17 +282,25 @@ fun RowScope.QuickClipView(
 
         state.texts.forEach { clipItem ->
             item {
-                if (clipItem.uri != null && clipItem.text.isEmpty()) {
+                if ((clipItem.uri != null || clipItem.backingFile != null) && clipItem.text.isEmpty()) {
                     QuickClipPill(
                         icon = painterResource(R.drawable.clipboard),
                         contentDescription = stringResource(R.string.quick_clip_image),
                         text = null,
-                        uri = clipItem.uri
+                        uri = clipItem.uri,
+                        backingFile = clipItem.backingFile
                     ) {
                         val remaining = state.withoutClip(clipItem.clipId)
                         if (clipItem.clipId.isNotEmpty()) QuickClip.markClipDismissed(clipItem.clipId) else QuickClip.markQuickClipDismissed()
                         manager!!.performHapticAndAudioFeedback(Constants.CODE_TAB, view)
-                        manager!!.typeUri(clipItem.uri, clipItem.mimeTypes)
+                        val targetUri = clipItem.backingFile?.let { file ->
+                            clipItem.mimeTypes.firstOrNull()?.let { mime ->
+                                createClipboardImageUri(context, file, mime)
+                            }
+                        } ?: clipItem.uri
+                        if (targetUri != null) {
+                            manager!!.typeUri(targetUri, clipItem.mimeTypes)
+                        }
                         onItemUsed(remaining)
                     }
                 } else {
@@ -293,6 +362,7 @@ internal data class QuickClipCandidate(
     val uri: Uri? = null,
     val mimeTypes: List<String> = emptyList(),
     val isSensitive: Boolean = false,
+    val backingFile: String? = null,
 )
 
 object QuickClip {
@@ -317,8 +387,8 @@ object QuickClip {
         }
     }
 
-    private fun clipIdFor(timestamp: Long, text: String?, uri: Uri?): String =
-        "$timestamp:${text ?: uri?.toString().orEmpty()}"
+    private fun clipIdFor(timestamp: Long, text: String?, uri: Uri?, backingFile: String? = null): String =
+        "$timestamp:${text ?: uri?.toString() ?: backingFile.orEmpty()}"
 
     private fun classifyKind(text: String, isSensitive: Boolean): QuickClipKind {
         if (isSensitive || text.length > 32_000) return QuickClipKind.FullString
@@ -333,7 +403,7 @@ object QuickClip {
     private fun extractSingleClipItems(candidate: QuickClipCandidate): List<QuickClipItem> {
         val text = candidate.text
         if (text == null) {
-            return if (candidate.uri != null) {
+            return if (candidate.uri != null || candidate.backingFile != null) {
                 listOf(
                     QuickClipItem(
                         kind = QuickClipKind.FullString,
@@ -343,6 +413,7 @@ object QuickClip {
                         isSensitive = candidate.isSensitive,
                         uri = candidate.uri,
                         mimeTypes = candidate.mimeTypes,
+                        backingFile = candidate.backingFile,
                     )
                 )
             } else {
@@ -392,12 +463,20 @@ object QuickClip {
     ): QuickClipState? {
         val cutoff = maxOf(now - QUICK_CLIP_WINDOW_MS, dismissedBefore)
 
-        // Deduplicate by content (keeping newest timestamp) before enforcing window & dismissal.
+        // Deduplicate by content (preferring entries with a local backingFile thumbnail) before window & dismissal.
         val deduped = linkedMapOf<String, QuickClipCandidate>()
         for (c in candidates.sortedBy { it.timestamp }) {
-            val contentKey = c.text?.takeIf { it.isNotEmpty() } ?: c.uri?.toString() ?: continue
+            val contentKey = c.text?.takeIf { it.isNotEmpty() }
+                ?: c.uri?.toString()
+                ?: c.backingFile
+                ?: continue
             if ((c.text?.length ?: 0) > 500_000) continue
-            deduped[contentKey] = c
+            val existing = deduped[contentKey]
+            deduped[contentKey] = if (existing != null && existing.backingFile != null && c.backingFile == null) {
+                existing.copy(timestamp = maxOf(existing.timestamp, c.timestamp))
+            } else {
+                c
+            }
         }
 
         val active = deduped.values
@@ -412,16 +491,18 @@ object QuickClip {
         if (active.size == 1) {
             val only = active.first()
             val items = extractSingleClipItems(only)
-            val imageOnly = only.text == null && only.uri != null
+            val hasImage = only.uri != null || only.backingFile != null
+            val imageOnly = only.text == null && hasImage
             if (items.isEmpty() && !imageOnly) return null
             return QuickClipState(
                 texts = if (imageOnly) emptyList() else items,
-                image = if (only.uri != null) only.uri else null,
-                imageMimeTypes = if (only.uri != null) only.mimeTypes else emptyList(),
+                image = if (hasImage) only.uri else null,
+                imageMimeTypes = if (hasImage) only.mimeTypes else emptyList(),
                 validUntil = validUntil,
                 isSensitive = only.isSensitive,
                 createdAt = now,
-                imageClipId = if (only.uri != null) only.id else "",
+                imageClipId = if (hasImage) only.id else "",
+                imageBackingFile = if (hasImage) only.backingFile else null,
             )
         }
 
@@ -436,7 +517,7 @@ object QuickClip {
                     clipId = c.id,
                     isSensitive = c.isSensitive,
                 )
-                c.uri != null -> QuickClipItem(
+                c.uri != null || c.backingFile != null -> QuickClipItem(
                     kind = QuickClipKind.FullString,
                     text = "",
                     occurrenceIndex = idx,
@@ -444,6 +525,7 @@ object QuickClip {
                     isSensitive = c.isSensitive,
                     uri = c.uri,
                     mimeTypes = c.mimeTypes,
+                    backingFile = c.backingFile,
                 )
                 else -> null
             }
@@ -482,6 +564,17 @@ object QuickClip {
                         timestamp = entry.timestamp,
                         text = txt,
                         mimeTypes = entry.mimeTypes,
+                    )
+                )
+            } else if (entry.backingFile != null && entry.mimeTypes.isNotEmpty()) {
+                candidates.add(
+                    QuickClipCandidate(
+                        id = clipIdFor(entry.timestamp, null, entry.uri, entry.backingFile),
+                        timestamp = entry.timestamp,
+                        text = null,
+                        uri = entry.uri,
+                        mimeTypes = entry.mimeTypes,
+                        backingFile = entry.backingFile,
                     )
                 )
             }

@@ -18,6 +18,8 @@ import androidx.lifecycle.LifecycleCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.futo.inputmethod.latin.uix.actions.throwIfDebug
 import org.futo.inputmethod.latin.uix.getSetting
@@ -25,8 +27,33 @@ import org.futo.inputmethod.latin.uix.getSettingFlow
 
 val SupportsAddingScreenshots = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
 
+private const val RECENT_SCREENSHOT_LOOKBACK_SEC = 180L
+
+internal fun buildScreenshotSelection(sdkInt: Int, includeIdFilter: Boolean = true): String {
+    val pathCondition = if (sdkInt >= Build.VERSION_CODES.Q) {
+        "(${MediaStore.Images.Media.RELATIVE_PATH} LIKE '%Screenshot%' OR ${MediaStore.Images.Media.DISPLAY_NAME} LIKE 'Screenshot%') AND ${MediaStore.Images.Media.IS_PENDING} = 0 AND ${MediaStore.Images.Media.SIZE} > 0"
+    } else {
+        "(${MediaStore.Images.Media.DATA} LIKE '%Screenshot%' OR ${MediaStore.Images.Media.DISPLAY_NAME} LIKE 'Screenshot%') AND ${MediaStore.Images.Media.SIZE} > 0"
+    }
+    return if (includeIdFilter) {
+        "$pathCondition AND ${MediaStore.Images.Media._ID} > ?"
+    } else {
+        pathCondition
+    }
+}
+
+internal fun inferMimeFromDisplayName(displayName: String?): String? {
+    val lower = displayName?.lowercase() ?: return null
+    return when {
+        lower.endsWith(".png") -> "image/png"
+        lower.endsWith(".jpg") || lower.endsWith(".jpeg") -> "image/jpeg"
+        lower.endsWith(".webp") -> "image/webp"
+        else -> null
+    }
+}
+
 interface ScreenshotListener {
-    fun onScreenshotAdded(mime: String, uri: Uri)
+    suspend fun onScreenshotAdded(mime: String, uri: Uri, timestampMs: Long): Boolean
     fun onScreenshotChange(uri: Uri, checkTrashed: suspend () -> Boolean)
 }
 
@@ -75,10 +102,19 @@ class ScreenshotHelper(
     }
 
     private val contentResolver = context.contentResolver
+    private val scanMutex = Mutex()
     private var lastSeenId: Long = -1L
+    private var baselineInitialized = false
     private var observer: ContentObserver? = null
+
     private fun registerObserver() {
-        lifecycleScope.launch { handleNewScreenshot(dry = true) }
+        lifecycleScope.launch {
+            val needsRetry = handleNewScreenshot()
+            if (needsRetry) {
+                delay(600L)
+                handleNewScreenshot()
+            }
+        }
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 super.onChange(selfChange, uri)
@@ -89,10 +125,13 @@ class ScreenshotHelper(
                     } }
                 }
 
-
                 lifecycleScope.launch {
-                    delay(16L)
-                    handleNewScreenshot()
+                    delay(150L)
+                    val needsRetry = handleNewScreenshot()
+                    if (needsRetry) {
+                        delay(600L)
+                        handleNewScreenshot()
+                    }
                 }
             }
         }
@@ -134,90 +173,147 @@ class ScreenshotHelper(
         }
     }
 
+    fun onKeyboardOpened() {
+        if (!SupportsAddingScreenshots) return
+        if (!context.getSetting(ClipboardSaveScreenshots)) return
+        if (!hasPermission()) return
+
+        if (observer == null) {
+            registerObserver()
+        } else {
+            lifecycleScope.launch {
+                val needsRetry = handleNewScreenshot()
+                if (needsRetry) {
+                    delay(600L)
+                    handleNewScreenshot()
+                }
+            }
+        }
+    }
 
     fun onDestroy() {
         unregisterObserver()
         settingsObservingJob.cancel()
     }
 
-    internal suspend fun handleNewScreenshot(dry: Boolean = false) = withContext(Dispatchers.IO) {
-        if(!SupportsAddingScreenshots) return@withContext null
-        if(!context.getSetting(ClipboardSaveScreenshots)) return@withContext null
-
-        val pathKey = when {
-            Build.VERSION.SDK_INT >= 29 -> MediaStore.Images.Media.RELATIVE_PATH
-            else -> MediaStore.Images.Media.DATA
+    private fun seedBaselineLocked(collectionUri: Uri) {
+        val cutoffSec = (System.currentTimeMillis() / 1000L) - RECENT_SCREENSHOT_LOOKBACK_SEC
+        val selection = "${buildScreenshotSelection(Build.VERSION.SDK_INT, includeIdFilter = false)} AND ${MediaStore.Images.Media.DATE_ADDED} < ?"
+        val queryArgs = Bundle().apply {
+            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(cutoffSec.toString()))
+            putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(MediaStore.Images.Media._ID))
+            putInt(ContentResolver.QUERY_ARG_SORT_DIRECTION, ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                putInt(ContentResolver.QUERY_ARG_LIMIT, 1)
+            }
         }
+        contentResolver.query(
+            collectionUri,
+            arrayOf(MediaStore.Images.Media._ID),
+            queryArgs,
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                lastSeenId = cursor.getLong(idIdx)
+            }
+        }
+        baselineInitialized = true
+    }
 
-        val projection = arrayOf(
-            MediaStore.Images.Media._ID,
-            MediaStore.Images.Media.MIME_TYPE,
-            pathKey
-        )
+    internal suspend fun handleNewScreenshot(): Boolean = withContext(Dispatchers.IO) {
+        if (!SupportsAddingScreenshots) return@withContext false
+        if (!context.getSetting(ClipboardSaveScreenshots)) return@withContext false
+        if (!hasPermission()) return@withContext false
 
-        val selection = "$pathKey LIKE '%/Screenshots/%' AND ${MediaStore.Images.Media._ID} > ?"
-
-        try {
-            val uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-
-            val queryArgs = Bundle().apply {
-                putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
-                putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(lastSeenId.toString()))
-
-                if(dry) {
-                    putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${MediaStore.Images.Media.DATE_ADDED} DESC")
-
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        putInt(ContentResolver.QUERY_ARG_LIMIT, 1)
-                    }
-                } else {
-                    putString(
-                        ContentResolver.QUERY_ARG_SQL_SORT_ORDER,
-                        "${MediaStore.Images.Media.DATE_ADDED} ASC"
-                    )
-                }
+        scanMutex.withLock {
+            val pathKey = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                MediaStore.Images.Media.RELATIVE_PATH
+            } else {
+                MediaStore.Images.Media.DATA
             }
 
-            contentResolver.query(
-                uri,
-                projection,
-                queryArgs,
-                null
-            )?.use { cursor ->
-                if (!cursor.moveToFirst()) return@withContext null
+            val projection = arrayOf(
+                MediaStore.Images.Media._ID,
+                MediaStore.Images.Media.MIME_TYPE,
+                MediaStore.Images.Media.DISPLAY_NAME,
+                MediaStore.Images.Media.DATE_ADDED,
+                pathKey
+            )
 
-                while(true) {
+            val collectionUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            var needsRetry = false
+
+            try {
+                if (!baselineInitialized) {
+                    seedBaselineLocked(collectionUri)
+                }
+
+                val selection = buildScreenshotSelection(Build.VERSION.SDK_INT, includeIdFilter = true)
+                val queryArgs = Bundle().apply {
+                    putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+                    putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(lastSeenId.toString()))
+                    putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(MediaStore.Images.Media._ID))
+                    putInt(ContentResolver.QUERY_ARG_SORT_DIRECTION, ContentResolver.QUERY_SORT_DIRECTION_ASCENDING)
+                }
+
+                contentResolver.query(
+                    collectionUri,
+                    projection,
+                    queryArgs,
+                    null
+                )?.use { cursor ->
+                    if (!cursor.moveToFirst()) return@withLock false
+
                     val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
                     val mimeIdx = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.MIME_TYPE)
-                    val id = cursor.getLong(idIdx)
+                    val nameIdx = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
+                    val dateIdx = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
+                    val now = System.currentTimeMillis()
 
-                    if(id <= lastSeenId) {
-                        return@withContext null
-                    }
+                    do {
+                        val id = cursor.getLong(idIdx)
+                        if (id <= lastSeenId) continue
 
-                    val mime = cursor.getString(mimeIdx)
-                    val uri = ContentUris.withAppendedId(
-                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id
-                    )
+                        val itemUri = ContentUris.withAppendedId(collectionUri, id)
+                        val displayName = cursor.getString(nameIdx)
+                        val mime = cursor.getString(mimeIdx)?.takeIf { it.isNotBlank() }
+                            ?: contentResolver.getType(itemUri)
+                            ?: inferMimeFromDisplayName(displayName)
+                        if (mime == null) {
+                            lastSeenId = id
+                            continue
+                        }
 
-                    if(!dry) {
-                        listener.onScreenshotAdded(mime, uri)
-                    }
+                        val dateAddedSec = cursor.getLong(dateIdx)
+                        val candidateMs = dateAddedSec * 1000L
+                        val timestampMs = if (dateAddedSec > 0L && candidateMs in (now - 86_400_000L)..(now + 60_000L)) {
+                            candidateMs
+                        } else {
+                            now
+                        }
 
-                    lastSeenId = id
-
-                    if(!cursor.moveToNext()) break
+                        val saved = listener.onScreenshotAdded(mime, itemUri, timestampMs)
+                        if (saved) {
+                            lastSeenId = id
+                        } else {
+                            needsRetry = true
+                            break
+                        }
+                    } while (cursor.moveToNext())
                 }
-            }
-        }catch(e: Exception) {
-            if (e.message?.let {
-                it.contains("volume", ignoreCase = true)
-                    && it.contains("not found", ignoreCase = true)
-            } == true) {
-                return@withContext null
-            }
+            } catch (e: Exception) {
+                if (e.message?.let {
+                    it.contains("volume", ignoreCase = true)
+                        && it.contains("not found", ignoreCase = true)
+                } == true) {
+                    return@withLock false
+                }
 
-            throwIfDebug(e)
+                throwIfDebug(e)
+            }
+            needsRetry
         }
     }
 
