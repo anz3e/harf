@@ -2,6 +2,11 @@
 
 All notable changes to Harf Keyboard are documented here.
 
+## [Unreleased]
+
+### Fixed
+- **Urdu backspace swipe direction:** swiping left on the delete key now selects and deletes the word before the cursor, matching English, instead of requiring a right swipe off the right-edge key where there is no room.
+
 ## [0.35] - 2026-12-21
 
 ### Added

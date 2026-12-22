@@ -1,7 +1,9 @@
 package org.futo.inputmethod.latin.inputlogic;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -34,5 +36,13 @@ public class InputLogicDirectionalityTest {
         assertNull(InputLogic.detectStrongDirectionality("", true));
         assertNull(InputLogic.detectStrongDirectionality("   123 !?., ", true));
         assertNull(InputLogic.detectStrongDirectionality("   123 !?., ", false));
+    }
+
+    @Test
+    public void deleteDragStepsTowardPreviousTextInBothDirections() {
+        assertTrue(InputLogic.deleteDragUsesCursorLeft(-2, false));
+        assertFalse(InputLogic.deleteDragUsesCursorLeft(2, false));
+        assertFalse(InputLogic.deleteDragUsesCursorLeft(-2, true));
+        assertTrue(InputLogic.deleteDragUsesCursorLeft(2, true));
     }
 }

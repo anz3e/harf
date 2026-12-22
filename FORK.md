@@ -70,7 +70,7 @@ Flick mapping on the period key: **tap** commits `.` / `۔`, **drag left** commi
 | `java/src/org/futo/inputmethod/keyboard/MoreKeysDetector.java` | popup never cancels while held: `detectHitKey` uses `Float.MAX_VALUE` instead of slide allowance so the nearest popup key is always selected |
 | `java/src/org/futo/inputmethod/keyboard/MoreKeysKeyboardView.java` | removed `sideAllowance` / `extraAllowance` and mid-drag popup cancellation so releasing always commits the nearest popup key |
 | `java/src/org/futo/inputmethod/keyboard/MoreKeysKeyboard.java` | popups with a single QuickAction (`a`/`z`/`x`/`c`/`v`/`y`) place that action alone in the single slot left of the resting key (`col -1`, bottom row) and put the default hint (`col 0`) plus all other entries to the right (wrapping above `col 0..rightCols-1` if multi-row), making hold-and-slide-left consistent across all 6 keys |
-| `java/src/org/futo/inputmethod/latin/inputlogic/InputLogic.java` | new `isCursorContextRtl()`: scans up to 32 chars past spaces/punctuation/digits for the nearest strong LTR/RTL char (before, then after, then locale). First tap strictly inside another word parks the cursor at word end and refreshes suggestions; tapping again when the cursor is already on/inside that word honors the exact tap offset (`shouldSnapTapToWordEnd`); IME-driven moves are excluded via `mCursorMoveInFlight`. Separator commit keeps an already-available autocorrection when a pending query times out. |
+| `java/src/org/futo/inputmethod/latin/inputlogic/InputLogic.java` | new `isCursorContextRtl()`: scans up to 32 chars past spaces/punctuation/digits for the nearest strong LTR/RTL char (before, then after, then locale). First tap strictly inside another word parks the cursor at word end and refreshes suggestions; tapping again when the cursor is already on/inside that word honors the exact tap offset (`shouldSnapTapToWordEnd`); IME-driven moves are excluded via `mCursorMoveInFlight`. `moveCursorForDeleteDrag()` (called from `GeneralIME.onMoveDeletePointer`) maps a physical left/right delete-key drag to logical previous/next text, so swipe-left selects the word before the cursor in RTL as it does in LTR. Separator commit keeps an already-available autocorrection when a pending query times out. |
 | `java/assets/spacing-and-punctuations/default.xml`, `ur.xml`, `SpacingAndPunctuations.kt` | cleared `symbols_optionally_preceded_by_space` so `:` and `;` swap/auto-space identically to `.` even after swiped/suggested words; added closing punctuation (`…`, `”`, `»`, `›`) and dashes (`—`, `–`), added `ur.xml` for Urdu punctuation (`۔`, `،`, `؟`, `؛`) and Urdu sentence separator (`۔`), and script-qualified `ParsedData.buildCandidateList` so `ur_Latn` never inherits `ur.xml` |
 
 ### Prediction and UI
@@ -193,7 +193,7 @@ Run this on the emulator or the phone after any rebuild or upstream merge.
 - [ ] Urdu suggestions appear for `سلا` and an emoji appears beside them.
 - [ ] Spacebar drag moves the cursor the same way as the finger, in English text **and** in Urdu
       text, with either subtype active.
-- [ ] Backspace drag selects in the direction of the finger, in both scripts.
+- [ ] Backspace drag left selects and deletes the word before the cursor, in both scripts (including RTL Urdu).
 - [ ] Empty field shows the tool row; typing replaces it with suggestions.
 - [ ] Tapping inside a word in the editor puts the cursor at the end of that word (typing then appends to the word).
 - [ ] Enter long-press shows the emoji action.

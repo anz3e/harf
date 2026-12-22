@@ -684,11 +684,7 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         if (inputLogic.mConnection.hasCursorPosition()) {
             val stepOverWords =
                 settings.current.mBackspaceMode == Settings.BACKSPACE_MODE_WORDS
-            if (steps < 0) {
-                inputLogic.cursorLeft(steps, stepOverWords, true)
-            } else {
-                inputLogic.cursorRight(steps, stepOverWords, true)
-            }
+            inputLogic.moveCursorForDeleteDrag(steps, stepOverWords)
         } else {
             var steps = steps
             while (steps < 0) {

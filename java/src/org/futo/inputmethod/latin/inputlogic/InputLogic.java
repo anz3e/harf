@@ -3128,6 +3128,28 @@ public final class InputLogic {
     }
 
 
+    static boolean deleteDragUsesCursorLeft(final int steps, final boolean rtlText) {
+        return (steps < 0) != rtlText;
+    }
+
+    /**
+     * Moves the cursor/selection for a drag on the delete key. Negative steps mean dragging
+     * left; that must always step toward the text before the cursor, like backspace, even in
+     * RTL where cursorLeft/cursorRight flip for visual direction. Backspace sits on the right
+     * edge, so a left drag is the only one with room.
+     */
+    public void moveCursorForDeleteDrag(final int steps, final boolean stepOverWords) {
+        final SettingsValues settingsValues = Settings.getInstance().getCurrent();
+        final boolean rtlText = mConnection.hasCursorPosition()
+                && !settingsValues.mInputAttributes.mIsCodeField
+                && isCursorContextRtl();
+        if (deleteDragUsesCursorLeft(steps, rtlText)) {
+            cursorLeft(steps, stepOverWords, true);
+        } else {
+            cursorRight(steps, stepOverWords, true);
+        }
+    }
+
     /**
      * Shifts the cursor left by a number of characters
      * @param steps How many characters to step over, or the direction if stepOverWords
