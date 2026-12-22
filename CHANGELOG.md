@@ -2,10 +2,14 @@
 
 All notable changes to Harf Keyboard are documented here.
 
-## [Unreleased]
+## [0.36] - 2026-12-22
 
 ### Fixed
 - **Urdu backspace swipe direction:** swiping left on the delete key now selects and deletes the word before the cursor, matching English, instead of requiring a right swipe off the right-edge key where there is no room.
+- **Recent screenshot capture and QuickClip:** filters out pending/empty screenshots, serializes scans, writes unique thumbnail files, and keeps QuickClip pills in chronological order.
+- **Emoji Favorites layout and reorder:** moved `★ Favorites` inline above `Recent` in the main emoji grid and added touch-drag `Reorder` / `Done` while keeping long-press pin/unpin.
+- **Learn Typing Style import and undo:** replaced setup steps with a guided 4-step `Import chat` wizard, per-app export instructions, sender filter, explicit language confirmation, and last-5 import snapshots with `Undo` / `Restore`.
+- **Save recent screenshots permission:** the toggle now follows the live Photos permission, turns off when revoked, and sends the user to app settings after a permanent denial.
 
 ## [0.35] - 2026-12-21
 
