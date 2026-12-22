@@ -157,15 +157,32 @@ VERSION_CODE=1005 VERSION_NAME=harf-0.5 ./gradlew assembleUnstableRelease
 
 ### Releases on GitHub
 
-`.github/workflows/release.yml` publishes a release when a tag like `v0.34` is pushed (or by hand
+There is **no `release` branch** on `origin`. Releases are GitHub Releases created from version
+tags, each containing the signed `harf-X.Y.apk` and its `.sha256`. See existing ones with
+`gh release list -R anz3e/harf` and tags with `git fetch --tags && git tag -l 'v*'`.
+
+`.github/workflows/release.yml` publishes a release when a tag like `v0.36` is pushed (or by hand
 from the Actions tab). It needs four repository secrets: `HARF_KEYSTORE_BASE64` (the keystore from
 `keystore/`, encoded with `base64 -w0`), `HARF_KEYSTORE_PASSWORD`, `HARF_KEY_ALIAS` and
 `HARF_KEY_PASSWORD`. Without them the job stops; it never falls back to the debug key.
 
-- Version name is `harf-X.Y`; version code is `1000 + X*1000 + Y` (so `v0.34` is `1034`). Android
+To cut a release:
+
+1. Update `CHANGELOG.md` with a `## [X.Y] - YYYY-MM-DD` section covering everything since the last
+   tag, commit it, and push `master`.
+2. Create and push the tag on that commit:
+   ```bash
+   git tag vX.Y && git push origin vX.Y
+   ```
+3. The pushed tag starts the **Release APK** workflow, which builds and signs the APK, creates the
+   GitHub release, and uploads the APK. Check it with
+   `gh run list -R anz3e/harf --limit 5` (or `gh run watch <id>`).
+
+- Version name is `harf-X.Y`; version code is `1000 + X*1000 + Y` (so `v0.36` is `1036`). Android
   refuses to install over a higher version code, so pass `version_code` on a manual run if a local
   build used a higher one.
-- Release notes come from the matching `## [X.Y]` section of `CHANGELOG.md`.
+- Release notes come from the matching `## [X.Y]` section of `CHANGELOG.md`, so the changelog must
+  be pushed in the tagged commit before publishing.
 - The job fails if the APK requests `INTERNET` and prints the signing certificate for checking.
 
 ## 5. One-time device setup

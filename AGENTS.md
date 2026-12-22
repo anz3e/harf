@@ -15,4 +15,6 @@ Rules of thumb for this repo:
   no tags).
 - Release builds must be signed via the untracked `keystore.properties` and local keystore under
   `keystore/`. Never commit either.
+- There is no `release` branch: releases are GitHub Releases published by pushing a `vX.Y` tag
+  after committing the matching `## [X.Y]` section in `CHANGELOG.md`. See `FORK.md` section 4.
 - When upstream moves, run `tools/sync-upstream.sh` and follow `FORK.md` section 3.
