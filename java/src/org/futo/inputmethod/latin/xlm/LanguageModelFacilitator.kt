@@ -487,7 +487,13 @@ public class LanguageModelFacilitator(
                             it.x + 10000 * it.y
                         }?.joinToString(separator = "") { it.label.lowercase() } ?: ""
 
-                        prevAcceptedLayoutResult = letters == "qwertyuiopasdfghjklzxcvbnm"
+                        // Urdu-script layouts are accepted too: models with Urdu key tokens
+                        // (opt_ur_arab_char_tokens_v1) read those taps, and older models
+                        // simply ignore them.
+                        prevAcceptedLayoutResult = letters == "qwertyuiopasdfghjklzxcvbnm" ||
+                            (dictionaryFacilitator.primaryLocale?.language == "ur" &&
+                                letters.isNotEmpty() &&
+                                letters.all { it in '\u0600'..'\u06FF' })
                     }
                 }
 

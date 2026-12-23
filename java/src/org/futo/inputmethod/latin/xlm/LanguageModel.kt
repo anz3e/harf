@@ -350,6 +350,16 @@ class LanguageModel(
         return@withContext getSuggestionsInternal(proximityInfoHandle, context, composeInfo, autocorrectThreshold, bannedWords)
     }
 
+    /**
+     * Rewrites Urdu-script text in Roman Urdu with the model's converter (feature
+     * opt_ur_to_latn_convert_v1). Returns null if the model can't do it or produced nothing.
+     */
+    suspend fun convertUrduToRoman(text: String): String? = withContext(LanguageModelScope) {
+        loadModelIfNeeded()
+        if (mNativeState == 0L || text.isBlank()) return@withContext null
+        convertUrduToRomanNative(mNativeState, text).ifBlank { null }
+    }
+
     suspend fun closeInternalLocked() = withContext(LanguageModelScope) {
         if (mNativeState != 0L) {
             closeNative(mNativeState)
@@ -373,6 +383,8 @@ class LanguageModel(
         outStrings: Array<String?>,
         outProbs: FloatArray
     )
+
+    private external fun convertUrduToRomanNative(state: Long, text: String): String
 
     private external fun rescoreSuggestionsNative(
         state: Long,

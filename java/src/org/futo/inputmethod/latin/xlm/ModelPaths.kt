@@ -84,6 +84,8 @@ object ModelPaths {
         "xc0_swipe_typing_v1",
         "char_embed_mixing_v1",
         "experiment_linear_208_209_210",
+        "opt_ur_arab_char_tokens_v1", // <CHAR_x> tokens for Urdu-script keys
+        "opt_ur_to_latn_convert_v1",  // <XUR> urdu <XRO> roman converter, used by voice input
     )
 
     fun importModel(context: Context, uri: Uri): File {

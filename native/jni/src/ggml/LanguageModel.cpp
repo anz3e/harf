@@ -9,8 +9,9 @@
 LanguageModel::LanguageModel(LlamaAdapter *adapter): adapter(adapter) { }
 
 LlamaAdapter::~LlamaAdapter() {
-    llama_free_model(model);
+    // The context refers to the model, so it goes first.
     llama_free(context);
+    llama_free_model(model);
 }
 
 int LlamaAdapter::getVocabSize() const {
@@ -76,16 +77,12 @@ LanguageModel *LlamaAdapter::createLanguageModel(const std::string &modelPath) {
         auto spm_load_result = adapter->spm.LoadFromSerializedProto(adapter->metadata.ext_tokenizer_data);
         if(!spm_load_result.ok()) {
             AKLOGE("SPM load failed: %s", spm_load_result.ToString().c_str());
-            llama_free(adapter->context);
-            llama_free_model(adapter->model);
-            delete adapter;
+            delete adapter; // the destructor frees the context and the model
             return nullptr;
         }
     } else {
         AKLOGE("TODO: Non SPM models");
-        llama_free(adapter->context);
-        llama_free_model(adapter->model);
-        delete adapter;
+        delete adapter; // the destructor frees the context and the model
         return nullptr;
     }
 

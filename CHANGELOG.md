@@ -2,6 +2,15 @@
 
 All notable changes to Harf Keyboard are documented here.
 
+## [Unreleased]
+
+### Added
+- **Urdu transformer model support:** an Urdu model chosen in Languages & Models now reads taps on the Urdu-script layout (models with `opt_ur_arab_char_tokens_v1`), so Nastaliq typing gets the same model autocorrect and predictions as Roman Urdu. Older models ignore those taps as before.
+- **Roman Urdu voice through the model:** with `ur_Latn` active, the final voice result is rewritten by the Urdu model's converter (`opt_ur_to_latn_convert_v1`) instead of the small word table. Partial results, and any clause the model can't handle, still use the table.
+
+### Fixed
+- **Crash on a model that fails to load:** `LlamaAdapter` freed the model and context twice when its tokenizer could not be read; it now frees them once.
+
 ## [0.36] - 2026-12-22
 
 ### Fixed

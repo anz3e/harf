@@ -17,6 +17,8 @@
 #define FEATURE_AUTOCORRECT "xbu_char_autocorrect_v1"
 #define FEATURE_SWIPE_TYPING "xc0_swipe_typing_v1"
 #define FEATURE_EMBED_MIXING "char_embed_mixing_v1"
+#define FEATURE_UR_ARAB_CHAR_TOKENS "opt_ur_arab_char_tokens_v1"
+#define FEATURE_UR_TO_LATN_CONVERT "opt_ur_to_latn_convert_v1"
 
 #define FEATURE_ENCODER "experiment_linear_208_209_210"
 #define FEATURE_ENCODER_W_X_ID 208

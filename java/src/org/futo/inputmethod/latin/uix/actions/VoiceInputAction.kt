@@ -46,6 +46,7 @@ import org.futo.inputmethod.latin.uix.setSetting
 import org.futo.inputmethod.latin.uix.settings.SettingsActivity
 import org.futo.inputmethod.latin.uix.utils.ModelOutputSanitizer
 import org.futo.inputmethod.latin.xlm.UserDictionaryObserver
+import org.futo.inputmethod.latin.xlm.UrduRomanConverter
 import org.futo.inputmethod.updates.openURI
 import org.futo.voiceinput.shared.ModelDoesNotExistException
 import org.futo.voiceinput.shared.RecognizerView
@@ -267,10 +268,27 @@ private class VoiceInputActionWindow(
      * Voice dictation while the Latin Urdu subtype is active should come out as Roman Urdu,
      * even though the multilingual Whisper model transcribes Urdu speech in Urdu script.
      */
+    private fun isRomanUrdu(): Boolean {
+        val locale = manager.getActiveLocales().firstOrNull() ?: return false
+        return locale.language == "ur" && locale.script == "Latn"
+    }
+
+    /** Partial results change many times a second, so they use the quick word table. */
     private fun localiseOutput(text: String): String {
-        val locale = manager.getActiveLocales().firstOrNull() ?: return text
-        return if (locale.language == "ur" && locale.script == "Latn") {
+        return if (isRomanUrdu()) {
             org.futo.inputmethod.latin.utils.UrduTransliteration.toRoman(text)
+        } else {
+            text
+        }
+    }
+
+    /**
+     * The final result goes through the Urdu model's converter when it has one, which knows far
+     * more words and spellings than the table. It falls back to the table by itself.
+     */
+    private suspend fun localiseFinalOutput(text: String): String {
+        return if (isRomanUrdu()) {
+            UrduRomanConverter.toRoman(context, manager.getLifecycleScope(), text)
         } else {
             text
         }
@@ -280,7 +298,7 @@ private class VoiceInputActionWindow(
         wasFinished = true
 
         manager.getLifecycleScope().launch(Dispatchers.Main) {
-            val sanitized = ModelOutputSanitizer.sanitize(localiseOutput(result), inputTransaction.textContext)
+            val sanitized = ModelOutputSanitizer.sanitize(localiseFinalOutput(result), inputTransaction.textContext)
             inputTransaction.commit(sanitized)
             manager.announce(sanitized)
             manager.closeActionWindow()

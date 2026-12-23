@@ -4,6 +4,7 @@
 
 #include <cstring> // for memset()
 #include <vector>
+#include <unordered_map>
 
 #include "jni.h"
 #include "jni_common.h"
@@ -42,6 +43,50 @@ static std::string trim(const std::string &s) {
     } while (std::distance(start, end) > 0 && std::isspace(*end));
 
     return {start, end + 1};
+}
+
+// Decodes UTF-8 into code points (invalid bytes become U+FFFD).
+static std::vector<int> utf8ToCodePoints(const std::string &s) {
+    std::vector<int> out;
+    for (size_t i = 0; i < s.size();) {
+        unsigned char c = (unsigned char)s[i];
+        int cp, len;
+        if (c < 0x80) { cp = c; len = 1; }
+        else if ((c >> 5) == 0x6) { cp = c & 0x1F; len = 2; }
+        else if ((c >> 4) == 0xE) { cp = c & 0x0F; len = 3; }
+        else if ((c >> 3) == 0x1E) { cp = c & 0x07; len = 4; }
+        else { out.push_back(0xFFFD); i++; continue; }
+        if (i + len > s.size()) { out.push_back(0xFFFD); break; }
+        bool ok = true;
+        for (int k = 1; k < len; k++) {
+            unsigned char cc = (unsigned char)s[i + k];
+            if ((cc >> 6) != 0x2) { ok = false; break; }
+            cp = (cp << 6) | (cc & 0x3F);
+        }
+        out.push_back(ok ? cp : 0xFFFD);
+        i += ok ? len : 1;
+    }
+    return out;
+}
+
+static std::string codePointToUtf8(int cp) {
+    std::string out;
+    if (cp < 0x80) out += (char)cp;
+    else if (cp < 0x800) { out += (char)(0xC0 | (cp >> 6)); out += (char)(0x80 | (cp & 0x3F)); }
+    else if (cp < 0x10000) { out += (char)(0xE0 | (cp >> 12)); out += (char)(0x80 | ((cp >> 6) & 0x3F)); out += (char)(0x80 | (cp & 0x3F)); }
+    else { out += (char)(0xF0 | (cp >> 18)); out += (char)(0x80 | ((cp >> 12) & 0x3F)); out += (char)(0x80 | ((cp >> 6) & 0x3F)); out += (char)(0x80 | (cp & 0x3F)); }
+    return out;
+}
+
+// Long-press forms on the Urdu layout share the base key's token (same folding as training).
+static int foldUrduCodePoint(int cp) {
+    switch (cp) {
+        case 0x0622: case 0x0623: case 0x0625: return 0x0627; // آ أ إ -> ا
+        case 0x0624: return 0x0648;                            // ؤ -> و
+        case 0x06C2: case 0x06C3: case 0x0629: return 0x06C1; // ۂ ۃ ة -> ہ
+        case 0x06D3: return 0x06D2;                            // ۓ -> ے
+        default: return cp;
+    }
 }
 
 template<typename T>
@@ -193,6 +238,15 @@ struct LanguageModelState {
 
         int LETTERS_TO_IDS[26] = { 0 };
 
+        // opt_ur_arab_char_tokens_v1: one <CHAR_x> token per Urdu key
+        std::unordered_map<int, int> extra_char_to_id;
+
+        // opt_ur_to_latn_convert_v1: <XUR> urdu-script text <XRO> roman urdu text </s>
+        int XUR = -1;
+        int XRO = -1;
+        int EOS = 2;
+        std::vector<int> convert_banned_tokens;
+
         std::vector<int> banned_start_of_word_tokens;
         std::vector<int> banned_tokens_for_first_capital;
         std::vector<int> banned_tokens_for_all_capitals;
@@ -236,6 +290,35 @@ struct LanguageModelState {
             specialTokens.XBU = -1;
             specialTokens.XBC = -1;
             specialTokens.XEC = -1;
+        }
+
+        if(model->adapter->hasFeature(FEATURE_AUTOCORRECT) && model->adapter->hasFeature(FEATURE_UR_ARAB_CHAR_TOKENS)) {
+            for(int i = 0; i < model->getVocabSize(); i++) {
+                std::string piece = model->getToken(i);
+                if(piece.size() > 7 && piece.compare(0, 6, "<CHAR_") == 0 && piece.back() == '>') {
+                    auto cps = utf8ToCodePoints(piece.substr(6, piece.size() - 7));
+                    if(cps.size() == 1 && cps[0] >= 0x80) specialTokens.extra_char_to_id[cps[0]] = i;
+                }
+            }
+            AKLOGI("Loaded %d extra key tokens", (int)specialTokens.extra_char_to_id.size());
+        }
+
+        if(model->adapter->hasFeature(FEATURE_UR_TO_LATN_CONVERT)) {
+            specialTokens.XUR = model->tokenToId("<XUR>");
+            specialTokens.XRO = model->tokenToId("<XRO>");
+            int eos = model->tokenToId("</s>");
+            if(eos > 0) specialTokens.EOS = eos;
+            if(specialTokens.XUR <= 0 || specialTokens.XRO <= 0) {
+                AKLOGE("Model claims %s but lacks <XUR>/<XRO>", FEATURE_UR_TO_LATN_CONVERT);
+                specialTokens.XUR = specialTokens.XRO = -1;
+            }
+            for(int i = 0; i < model->getVocabSize(); i++) {
+                std::string piece = model->getToken(i);
+                bool control = i == 0 || i == 1 || i == 3; // unk, bos, pad
+                bool userSymbol = piece.size() > 2 && piece.front() == '<' && piece.back() == '>'
+                        && (piece.compare(0, 2, "<X") == 0 || piece.compare(0, 6, "<CHAR_") == 0);
+                if((control || userSymbol) && i != specialTokens.EOS) specialTokens.convert_banned_tokens.push_back(i);
+            }
         }
 
         specialTokens.banned_tokens_word_separators = { };
@@ -800,6 +883,53 @@ struct LanguageModelState {
         return outputs;
     }
 
+    // Token for a key's code point: a-z/A-Z always, other scripts when the model has key tokens for them.
+    int CharToToken(int cp) const {
+        if(cp >= 'a' && cp <= 'z') return specialTokens.LETTERS_TO_IDS[cp - 'a'];
+        if(cp >= 'A' && cp <= 'Z') return specialTokens.LETTERS_TO_IDS[cp - 'A'];
+        if(specialTokens.extra_char_to_id.empty()) return -1;
+        auto it = specialTokens.extra_char_to_id.find(foldUrduCodePoint(cp));
+        return it == specialTokens.extra_char_to_id.end() ? -1 : it->second;
+    }
+
+    // Greedy decode of one chunk: <s> <XUR> urdu <XRO> -> roman, up to </s>.
+    std::string ConvertUrduToRoman(const std::string &text) {
+        if(specialTokens.XUR <= 0 || specialTokens.XRO <= 0) return "";
+        if(text.find_first_not_of(" \t\r\n") == std::string::npos) return "";
+
+        token_sequence urdu = model->tokenize(trim(text) + " ");
+        if(urdu.empty()) return "";
+        if(urdu.size() > 40) urdu.resize(40); // the model was trained on at most 40 input tokens
+
+        token_sequence prompt = { 1, specialTokens.XUR }; // BOS
+        prompt.insert(prompt.end(), urdu.begin(), urdu.end());
+        prompt.push_back(specialTokens.XRO);
+
+        model->updateContext(prompt);
+        std::vector<float> logits = model->infer();
+
+        token_sequence out;
+        const size_t maxTokens = std::min<size_t>(80, urdu.size() * 3 + 8);
+        for(size_t step = 0; step < maxTokens; step++) {
+            for(int t : specialTokens.convert_banned_tokens) logits[t] = -INFINITY;
+
+            int best = 0;
+            for(int i = 1; i < (int)logits.size(); i++) {
+                if(logits[i] > logits[best]) best = i;
+            }
+            if(isnan(logits[best]) || best == specialTokens.EOS) break;
+
+            out.push_back(best);
+            model->pushToContext(best);
+            logits = model->infer();
+        }
+
+        if(out.empty()) return "";
+        std::string decoded = model->decode(out);
+        if(decoded.find_first_not_of(" \t\r\n") == std::string::npos) return "";
+        return trim(decoded);
+    }
+
     std::vector<std::pair<float, std::string>> PredictNextWord(const std::string &context, const std::vector<std::string> &banned_words) {
         std::vector<banned_sequence> banned_sequences;
         for(const std::string &bw : banned_words) {
@@ -1019,7 +1149,8 @@ namespace latinime {
             partialWordString = jstring2string(env, partialWord);
         }
 
-        if(partialWordString.size() < inputSize) inputSize = partialWordString.size();
+        const std::vector<int> partialCodePoints = utf8ToCodePoints(partialWordString);
+        if(partialCodePoints.size() < inputSize) inputSize = partialCodePoints.size();
 
         WordCapitalizeMode capitals = WordCapitalizeMode::IgnoredCapitals;
 
@@ -1052,8 +1183,8 @@ namespace latinime {
         std::vector<TokenMix> mixes;
         int numSkippedDueToNoCoordinate = 0;
         for(size_t i=0; i<inputSize; i++) {
-            char wc = partialWordString[i];
-            if (!(wc >= 'a' && wc <= 'z') && !(wc >= 'A' && wc <= 'Z') && !(wc >= '0' && wc <= '9')) {
+            int wc = partialCodePoints[i];
+            if (state->CharToToken(wc) < 0 && !(wc >= '0' && wc <= '9')) {
                 //AKLOGI("%d | Char %c skipped due to not within range", i, wc);
                 continue;
             }
@@ -1090,10 +1221,9 @@ namespace latinime {
             for(int s=0; s<4; s++) {
                 num_symbols = 0;
                 for (int j = 0; j < NUM_TOKEN_MIX; j++) {
-                    char c = (char) (pInfo->getKeyCodePoint(index_value[j].second));
+                    int c = pInfo->getKeyCodePoint(index_value[j].second);
 
-                    if (c >= 'a' && c <= 'z') {
-                    } else if (c >= 'A' && c <= 'Z') {
+                    if (state->CharToToken(c) >= 0) {
                     } else if(index_value[j].first > 0.0f) {
                         index_value[j].first = 0.0f;
                         needs_resorting = true;
@@ -1136,14 +1266,13 @@ namespace latinime {
 
 
             for(int j=0; j<NUM_TOKEN_MIX; j++) {
-                char c = (char) (pInfo->getKeyCodePoint(index_value[j].second));
+                int c = pInfo->getKeyCodePoint(index_value[j].second);
                 float w = index_value[j].first;
 
                 results.mixes[j].weight = w;
-                if(c >= 'a' && c <= 'z') {
-                    results.mixes[j].token = (state->specialTokens.LETTERS_TO_IDS[c - 'a']);
-                }else if(c >= 'A' && c <= 'Z') {
-                    results.mixes[j].token = (state->specialTokens.LETTERS_TO_IDS[c - 'A']);
+                int token = state->CharToToken(c);
+                if(token >= 0) {
+                    results.mixes[j].token = token;
                 } else {
                     //AKLOGI("ignoring character in partial word [%c]", c);
                     results.mixes[j].weight = 0.0f;
@@ -1156,8 +1285,9 @@ namespace latinime {
         if(mixes.empty() && numSkippedDueToNoCoordinate > 0) {
             AKLOGI("BUG: Mixes is empty due to lacking input coordinates. Falling back to non-mixing");
             for(size_t i=0; i<inputSize; i++) {
-                char wc = partialWordString[i];
-                if (!(wc >= 'a' && wc <= 'z') && !(wc >= 'A' && wc <= 'Z')) {
+                int wc = partialCodePoints[i];
+                int token = state->CharToToken(wc);
+                if (token < 0) {
                     continue;
                 }
 
@@ -1168,12 +1298,7 @@ namespace latinime {
 
                 for(int j=0; j<NUM_TOKEN_MIX; j++) {
                     results.mixes[j].weight = 0.0f;
-
-                    if(wc >= 'a' && wc <= 'z') {
-                        results.mixes[j].token = (state->specialTokens.LETTERS_TO_IDS[wc - 'a']);
-                    }else if(wc >= 'A' && wc <= 'Z') {
-                        results.mixes[j].token = (state->specialTokens.LETTERS_TO_IDS[wc - 'A']);
-                    }
+                    results.mixes[j].token = token;
                 }
 
                 results.mixes[0].weight = 1.0f;
@@ -1265,6 +1390,14 @@ namespace latinime {
         env->ReleaseFloatArrayElements(outProbabilities, probsArray, 0);
     }
 
+    static jstring xlm_LanguageModel_convertUrduToRoman(JNIEnv *env, jclass clazz, jlong dict, jstring text) {
+        GGML_UNUSED(clazz);
+        auto *state = reinterpret_cast<LanguageModelState *>(dict);
+        std::string input = text == nullptr ? "" : jstring2string(env, text);
+        std::string result = state->ConvertUrduToRoman(input);
+        return string2jstring(env, result.c_str());
+    }
+
     static const JNINativeMethod sMethods[] = {
             {
                     const_cast<char *>("openNative"),
@@ -1285,6 +1418,11 @@ namespace latinime {
                     const_cast<char *>("rescoreSuggestionsNative"),
                     const_cast<char *>("(JLjava/lang/String;[Ljava/lang/String;[I[I)V"),
                     reinterpret_cast<void *>(xlm_LanguageModel_rescoreSuggestions)
+            },
+            {
+                    const_cast<char *>("convertUrduToRomanNative"),
+                    const_cast<char *>("(JLjava/lang/String;)Ljava/lang/String;"),
+                    reinterpret_cast<void *>(xlm_LanguageModel_convertUrduToRoman)
             }
     };
 
