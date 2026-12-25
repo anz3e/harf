@@ -11,6 +11,7 @@ import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.common.Constants
 import org.futo.inputmethod.latin.uix.DynamicThemeProvider
 import org.futo.inputmethod.latin.uix.actions.throwIfDebug
+import org.futo.inputmethod.latin.utils.HarfKeyLabels
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -104,6 +105,9 @@ data class LayoutParams(
     val gap: Dp,
     val standardRowHeight: Double,
     val element: KeyboardLayoutElement,
+
+    /** Harf: show A-Z labels in capitals. What the keys type doesn't change. */
+    val capsLabels: Boolean = false,
 )
 
 data class LayoutEngine(
@@ -706,7 +710,9 @@ data class LayoutEngine(
                     .mapValues { it.value!! }
             },
 
-            labelOverride = data.flick?.label,
+            // Only the label drawn on the key, the key itself keeps typing the real case
+            labelOverride = data.flick?.label
+                ?: if(layoutParams.capsLabels) HarfKeyLabels.capsLabel(data.label) else null,
             iconOverride = data.flick?.icon,
 
             row = row,

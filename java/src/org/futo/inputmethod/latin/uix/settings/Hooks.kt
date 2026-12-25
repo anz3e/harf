@@ -13,9 +13,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.core.content.edit
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -89,6 +92,23 @@ fun SharedPrefsCacheProvider(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalSharedPrefsCache provides cache) {
         content()
     }
+}
+
+/** Goes up each time the screen comes back to the front, to re-read files changed elsewhere. */
+@Composable
+fun useResumeCount(): Int {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val count = remember { mutableIntStateOf(0) }
+
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if(event == Lifecycle.Event.ON_RESUME) count.intValue += 1
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+
+    return count.intValue
 }
 
 data class DataStoreItem<T>(val value: T, val setValue: (T) -> Unit)

@@ -77,8 +77,6 @@ import org.futo.inputmethod.latin.uix.theme.dynamicTonalPalette
 import org.futo.inputmethod.latin.uix.theme.serialization.AlphaOrder
 import org.futo.inputmethod.latin.uix.theme.serialization.argbLongToHexColorString
 import org.futo.inputmethod.latin.xlm.AllowTransformerOnNonQWERTYLayouts
-import org.futo.inputmethod.updates.DISABLE_UPDATE_REMINDER
-import org.futo.inputmethod.updates.dismissedMigrateUpdateNotice
 import kotlin.system.exitProcess
 
 
@@ -229,15 +227,11 @@ fun DeveloperScreen(navController: NavHostController = rememberNavController()) 
 
         CrashLoggingApplication.CopyLogsOption()
 
-        SettingToggleDataStore(title = "Disable all update reminders", setting = DISABLE_UPDATE_REMINDER)
-        
         SettingToggleDataStore(
             title = "Touch typing mode",
             subtitle = "Hides all keys. Touch typists only! Recommended to disable emoji key and enable key borders",
             setting = HiddenKeysSetting
         )
-
-        SettingToggleDataStore(title = "Dismissed migration notice", setting = dismissedMigrateUpdateNotice)
 
         NavigationItem(
             title = "Text edit variations",

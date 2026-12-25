@@ -25,15 +25,20 @@ import org.futo.inputmethod.latin.uix.settings.SettingToggleRaw
 import org.futo.inputmethod.latin.uix.settings.UserSetting
 import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
-import org.futo.inputmethod.latin.uix.settings.userSettingDecorationOnly
 import org.futo.inputmethod.latin.uix.settings.userSettingNavigationItem
+import org.futo.inputmethod.latin.uix.settings.userSettingSection
 import org.futo.inputmethod.latin.uix.urlEncode
 
 val ActionsScreen = UserSettingsMenu(
     title = R.string.action_settings_title,
     navPath = "actions", registerNavPath = true,
     settings = listOf(
-        userSettingDecorationOnly { ScreenTitle(stringResource(R.string.action_settings_quick_options_title)) },
+        userSettingNavigationItem(
+            title = R.string.action_editor_title,
+            subtitle = R.string.action_editor_subtitle,
+            style = NavigationItemStyle.Misc,
+            navigateTo = "actionEdit"
+        ),
 
         UserSetting(
             name = R.string.action_settings_quick_option_enable_action_key,
@@ -150,16 +155,7 @@ val ActionsScreen = UserSettingsMenu(
 
         // TODO: Add a "Show voice input button" toggle
 
-        userSettingNavigationItem(
-            title = R.string.action_editor_title,
-            subtitle = R.string.action_editor_subtitle,
-            style = NavigationItemStyle.Misc,
-            navigateTo = "actionEdit"
-        ),
-
-        userSettingDecorationOnly {
-            ScreenTitle(stringResource(R.string.action_settings_action_settings))
-        }
+        userSettingSection(R.string.action_settings_action_settings)
     ) + AllActionsMap.mapNotNull { v ->
         v.value.settingsMenu?.let {
             userSettingNavigationItem(

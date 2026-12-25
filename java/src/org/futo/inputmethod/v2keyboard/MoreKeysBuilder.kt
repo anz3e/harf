@@ -124,13 +124,16 @@ data class MoreKeysBuilder(
 
     private fun canAddMoreKey(key: LongPressKey): Boolean =
         when(key) {
-            LongPressKey.QuickActions -> mode.autoSymFromCoord && row.isLetterRow
+            LongPressKey.QuickActions -> mode.autoActionFromCoord && row.isLetterRow
 
             // Numbers added to top row requires the number row being inactive
             LongPressKey.Numbers -> (mode.autoNumFromCoord && !isNumberRowActive) && row.isLetterRow
 
             // Symbols for top row requires number row being active (it replaces the number long-press keys)
-            LongPressKey.Symbols -> (mode.autoSymFromCoord && (coordinate.regularRow > 0 || isNumberRowActive)) && row.isLetterRow
+            LongPressKey.Symbols -> row.isLetterRow && when(mode) {
+                MoreKeyMode.LettersAndActions -> coordinate.regularRow == 0 && isNumberRowActive
+                else -> mode.autoSymFromCoord && (coordinate.regularRow > 0 || isNumberRowActive)
+            }
 
             // Language keys require a-z code
             LongPressKey.LanguageKeys -> mode.autoFromLanguageKey && code > 0 && (row.isLetterRow || row.isBottomRow)

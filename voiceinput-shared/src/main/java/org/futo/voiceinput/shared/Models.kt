@@ -3,10 +3,20 @@ package org.futo.voiceinput.shared
 import org.futo.voiceinput.shared.types.ModelBuiltInAsset
 import org.futo.voiceinput.shared.types.ModelDownloadable
 import org.futo.voiceinput.shared.types.ModelLoader
+import org.futo.voiceinput.shared.types.ModelOptionalAsset
 
 val BUILTIN_ENGLISH_MODEL: ModelLoader = ModelBuiltInAsset(
     name = R.string.tiny_en_name,
     ggmlFile = "tiny_en_acft_q8_0.bin.not.tflite"
+)
+
+/**
+ * Tells English and Urdu speech apart, never used for transcribing. The file is fetched at build
+ * time by tools/fetch-lang-detector.sh, so check `exists` before using it.
+ */
+val LANGUAGE_DETECTOR_MODEL: ModelLoader = ModelOptionalAsset(
+    name = R.string.tiny_name,
+    ggmlFile = "lang_detect_tiny_q5_1.bin.not.tflite"
 )
 
 val ENGLISH_MODELS: List<ModelLoader> = listOf(

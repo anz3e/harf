@@ -55,6 +55,7 @@ import org.futo.inputmethod.latin.settings.SpacingAndPunctuations;
 import org.futo.inputmethod.latin.suggestions.SuggestionStripViewAccessor;
 import org.futo.inputmethod.latin.uix.actions.BugViewerKt;
 import org.futo.inputmethod.latin.utils.InputTypeUtils;
+import org.futo.inputmethod.latin.utils.QuickMath;
 import org.futo.inputmethod.latin.utils.RecapitalizeStatus;
 import org.futo.inputmethod.latin.utils.StatsUtils;
 import org.futo.inputmethod.latin.utils.TextRange;
@@ -132,6 +133,10 @@ public final class InputLogic {
     // snap does not fight our own moves.
     private boolean mCursorMoveInFlight;
     private long mDoubleSpacePeriodCountdownStart;
+
+    // Harf: the last thing the user did was tap an emoji on the strip, so the next one goes
+    // right next to it.
+    private boolean mIsPickingEmojis = false;
 
     // The word being corrected while the cursor is in the middle of the word.
     // Note: This does not have a composing span, so it must be handled separately.
@@ -236,6 +241,7 @@ public final class InputLogic {
      */
     public void startInput(final String combiningSpec, final SettingsValues settingsValues) {
         mEnteredText = null;
+        mIsPickingEmojis = false;
         mWordBeingCorrectedByCursor = null;
         numCursorUpdatesSinceInputStarted = 0;
         mConnection.finishComposingText(); // On screen rotation in case we were composing, finish composition before resetting
@@ -331,6 +337,7 @@ public final class InputLogic {
     }
 
     private void resetInput() {
+        mIsPickingEmojis = false;
         if (mWordComposer.isComposingWord()) {
             mConnection.finishComposingText();
             StatsUtils.onWordCommitUserTyped(
@@ -368,6 +375,7 @@ public final class InputLogic {
      * @return the complete transaction object
      */
     public InputTransaction onTextInput(final SettingsValues settingsValues, final Event event, final int keyboardShiftMode) {
+        mIsPickingEmojis = false;
         final String rawText = event.getTextToCommit().toString();
         final InputTransaction inputTransaction = new InputTransaction(settingsValues, event,
                 SystemClock.uptimeMillis(), mSpaceState,
@@ -458,6 +466,18 @@ public final class InputLogic {
         // for the sequence of language switching.
         inputTransaction.setDidAffectContents();
 
+        if (suggestionInfo.isKindOf(SuggestedWordInfo.KIND_EMOJI_SUGGESTION)) {
+            onPickEmoji(settingsValues, suggestion, inputTransaction);
+            return inputTransaction;
+        }
+        mIsPickingEmojis = false;
+
+        if (suggestionInfo.isKindOf(SuggestedWordInfo.KIND_DATE)
+                || suggestionInfo.isKindOf(SuggestedWordInfo.KIND_MATH_RESULT)) {
+            onPickAppendedText(settingsValues, suggestionInfo, inputTransaction);
+            return inputTransaction;
+        }
+
         if(suggestionInfo.mKindAndFlags == SuggestedWordInfo.KIND_UNDO) {
             inputTransaction.setRequiresUpdateSuggestions();
 
@@ -531,6 +551,82 @@ public final class InputLogic {
     }
 
     /**
+     * Harf: an emoji was tapped on the strip. The first one replaces the word being typed, the
+     * ones tapped right after it are added next to it. The strip stays as it is until something
+     * is typed, so the same or another emoji can be tapped again.
+     */
+    private void onPickEmoji(final SettingsValues settingsValues, final String emoji,
+            final InputTransaction inputTransaction) {
+        final boolean isComposingWord = mWordComposer.isComposingWord();
+        mConnection.beginBatchEdit();
+        if (mIsPickingEmojis && !isComposingWord) {
+            // Take back the space that was added after the previous emoji.
+            if (SpaceState.ANTIPHANTOM == mSpaceState) mConnection.removeTrailingSpace();
+            mConnection.commitText(emoji, 1);
+        } else {
+            if (isComposingWord) {
+                rememberSuggestedWords(mConnection.getExpectedSelectionStart()
+                        - mWordComposer.sizeBeforeCursor(), emoji, mSuggestedWords);
+            }
+            if (SpaceState.PHANTOM == mSpaceState && !mWordComposer.isBatchMode()
+                    && !mConnection.spacePrecedesComposingText()) {
+                insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);
+            }
+            commitChosenWord(settingsValues, emoji, LastComposedWord.COMMIT_TYPE_MANUAL_PICK,
+                    LastComposedWord.NOT_A_SEPARATOR, 1);
+            // Don't allow cancellation of manual pick
+            mLastComposedWord.deactivate();
+        }
+        mSpaceState = SpaceState.NONE;
+        insertOrSetPhantomSpace(settingsValues);
+        mConnection.endBatchEdit();
+        mIsPickingEmojis = true;
+
+        inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+        mIme.keepSuggestionStrip();
+    }
+
+    /** Harf: adds a date or the answer to a sum after the text. Never replaces anything. */
+    private void onPickAppendedText(final SettingsValues settingsValues,
+            final SuggestedWordInfo suggestionInfo, final InputTransaction inputTransaction) {
+        final boolean isDate = suggestionInfo.isKindOf(SuggestedWordInfo.KIND_DATE);
+        mConnection.beginBatchEdit();
+        if (mWordComposer.isComposingWord()) {
+            commitTyped(settingsValues, LastComposedWord.NOT_A_SEPARATOR);
+        }
+        // Backspace must not take the text back as if it was an autocorrection.
+        mLastComposedWord.deactivate();
+        if (isDate && mConnection.cursorNotPrecededByWhitespace()) {
+            mConnection.commitText(" ", 1);
+        }
+        mConnection.commitText(suggestionInfo.mWord, 1);
+        mSpaceState = SpaceState.NONE;
+        if (isDate) {
+            insertOrSetPhantomSpace(settingsValues);
+        } else if (settingsValues.mAltSpacesMode != Settings.SPACES_MODE_NONE) {
+            // The space after the answer only comes with the next word, in case of "4+1=".
+            mSpaceState = SpaceState.PHANTOM;
+        }
+        mConnection.endBatchEdit();
+
+        inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+        inputTransaction.setRequiresUpdateSuggestions();
+    }
+
+    /** Harf: the answer to a sum ending in "=" right before the cursor, or null. */
+    @Nullable
+    public String getQuickMathResult(final SettingsValues settingsValues) {
+        if (settingsValues.mInputAttributes.mIsPasswordField || mWordComposer.isComposingWord()
+                || mConnection.hasSelection()) {
+            return null;
+        }
+        final CharSequence end = mConnection.getTextBeforeCursor(2, 0);
+        if (end == null || TextUtils.indexOf(end, '=') < 0) return null;
+        final CharSequence text = mConnection.getTextBeforeCursor(QuickMath.LOOKBACK, 0);
+        return text == null ? null : QuickMath.INSTANCE.resultFor(text);
+    }
+
+    /**
      * Consider an update to the cursor position. Evaluate whether this update has happened as
      * part of normal typing or whether it was an explicit cursor move by the user. In any case,
      * do the necessary adjustments.
@@ -560,6 +656,8 @@ public final class InputLogic {
             mCursorMoveInFlight = false;
             return false;
         }
+
+        mIsPickingEmojis = false;
 
         // SwiftKey-style tap placement: first tap strictly inside another word parks the cursor
         // at that word's end; tapping again inside the same word (or when the cursor is already
@@ -677,6 +775,7 @@ public final class InputLogic {
             @Nonnull final Event event, final int keyboardShiftMode,
             final int currentKeyboardScriptId) {
         mWordBeingCorrectedByCursor = null;
+        mIsPickingEmojis = false;
 
         if(settingsValues.needsToLookupSuggestions()) {
             synchronized (mLastEvents) {
@@ -784,6 +883,7 @@ public final class InputLogic {
     public void onStartBatchInput(final SettingsValues settingsValues,
             final KeyboardSwitcher keyboardSwitcher) {
         mWordBeingCorrectedByCursor = null;
+        mIsPickingEmojis = false;
         mInputLogicHandler.onStartBatchInput();
 
         mIme.setNeutralSuggestionStrip();
@@ -2992,6 +3092,9 @@ public final class InputLogic {
         if(start != initialStart || end != initialEnd) {
             mIme.cursorStepped(steps, stepOverWords);
             mCursorMoveInFlight = true;
+            // The automatic space this refers to is no longer before the cursor. Keeping the
+            // state would swallow a space typed at the new position.
+            mSpaceState = SpaceState.NONE;
         }
 
         mConnection.setSelection(start, end);

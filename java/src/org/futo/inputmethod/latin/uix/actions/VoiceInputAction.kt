@@ -1,6 +1,6 @@
 package org.futo.inputmethod.latin.uix.actions
 
-import android.content.Intent
+import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -34,6 +34,7 @@ import org.futo.inputmethod.latin.uix.CAN_EXPAND_SPACE
 import org.futo.inputmethod.latin.uix.CloseResult
 import org.futo.inputmethod.latin.uix.DISALLOW_SYMBOLS
 import org.futo.inputmethod.latin.uix.ENABLE_SOUND
+import org.futo.inputmethod.latin.uix.HARF_VOICE_AUTO_LANGUAGE
 import org.futo.inputmethod.latin.uix.KeyboardManagerForAction
 import org.futo.inputmethod.latin.uix.PREFER_BLUETOOTH
 import org.futo.inputmethod.latin.uix.PersistentActionState
@@ -47,10 +48,13 @@ import org.futo.inputmethod.latin.uix.getSetting
 import org.futo.inputmethod.latin.uix.setSetting
 import org.futo.inputmethod.latin.uix.settings.SettingsActivity
 import org.futo.inputmethod.latin.uix.utils.ModelOutputSanitizer
+import org.futo.inputmethod.latin.utils.VoiceLanguageRouter
 import org.futo.inputmethod.latin.xlm.UserDictionaryObserver
 import org.futo.inputmethod.latin.xlm.UrduRomanConverter
 import org.futo.inputmethod.latin.xlm.UserRomanSpellings
 import org.futo.inputmethod.updates.openURI
+import org.futo.voiceinput.shared.BUILTIN_ENGLISH_MODEL
+import org.futo.voiceinput.shared.LANGUAGE_DETECTOR_MODEL
 import org.futo.voiceinput.shared.ModelDoesNotExistException
 import org.futo.voiceinput.shared.RecognizerView
 import org.futo.voiceinput.shared.RecognizerViewListener
@@ -60,8 +64,11 @@ import org.futo.voiceinput.shared.SoundPlayer
 import org.futo.voiceinput.shared.types.Language
 import org.futo.voiceinput.shared.types.ModelLoader
 import org.futo.voiceinput.shared.types.getLanguageFromWhisperString
+import org.futo.voiceinput.shared.types.toWhisperString
 import org.futo.voiceinput.shared.ui.MicrophoneDeviceState
 import org.futo.voiceinput.shared.whisper.DecodingConfiguration
+import org.futo.voiceinput.shared.whisper.LanguageDoubleCheck
+import org.futo.voiceinput.shared.whisper.LanguageRouting
 import org.futo.voiceinput.shared.whisper.ModelManager
 import org.futo.voiceinput.shared.whisper.MultiModelRunConfiguration
 import java.util.Locale
@@ -119,6 +126,46 @@ class VoiceInputPersistentState(val manager: KeyboardManagerForAction) : Persist
 
 private val OTHER_ARABIC_SCRIPT_LANGUAGES = setOf("ar", "fa", "ps", "sd", "ug", "ckb", "ks", "pa")
 
+/**
+ * With English and Urdu both on the keyboard, each dictation is written by the model for the
+ * language it was spoken in. Null, meaning the first language's model does everything, unless the
+ * user has an Urdu voice model and this build has the detector.
+ */
+private fun findLanguageRouting(context: Context, locales: List<Locale>): LanguageRouting? {
+    if (!context.getSetting(HARF_VOICE_AUTO_LANGUAGE)) return null
+    val languages = locales.map { it.language }
+    if (!VoiceLanguageRouter.appliesTo(languages)) return null
+    if (!LANGUAGE_DETECTOR_MODEL.exists(context)) return null
+
+    fun modelFor(language: String): ModelLoader? =
+        locales.filter { it.language == language }.firstNotNullOfOrNull {
+            ResourceHelper.tryFindingVoiceInputModelForLocale(context, it)
+        }
+
+    val urdu = modelFor(VoiceLanguageRouter.URDU) ?: return null
+    val english = modelFor(VoiceLanguageRouter.ENGLISH) ?: return null
+
+    return LanguageRouting(
+        detector = LANGUAGE_DETECTOR_MODEL,
+        models = mapOf(Language.English to english, Language.Urdu to urdu),
+        // An imported English model can be as big as the Urdu one, so it isn't loaded until there
+        // is English to write.
+        preload = listOf(urdu, BUILTIN_ENGLISH_MODEL),
+        candidates = VoiceLanguageRouter.candidates(
+            locales.mapNotNull { getLanguageFromWhisperString(it.language)?.toWhisperString() }
+        ),
+        choose = { probabilities ->
+            VoiceLanguageRouter.choose(probabilities)?.let { getLanguageFromWhisperString(it) }
+        },
+        doubleCheck = LanguageDoubleCheck(
+            language = Language.English,
+            model = BUILTIN_ENGLISH_MODEL,
+            accept = VoiceLanguageRouter::isReallyEnglish,
+            otherwise = Language.Urdu
+        )
+    )
+}
+
 private class VoiceInputActionWindow(
     val manager: KeyboardManagerForAction, val state: VoiceInputPersistentState,
     val model: ModelLoader, val locales: List<Locale>
@@ -154,7 +201,8 @@ private class VoiceInputActionWindow(
             shouldAnimateBubble = animateBubble,
             modelRunConfiguration = MultiModelRunConfiguration(
                 primaryModel = primaryModel,
-                languageSpecificModels = languageSpecificModels
+                languageSpecificModels = languageSpecificModels,
+                languageRouting = findLanguageRouting(context, locales)
             ),
             decodingConfiguration = DecodingConfiguration(
                 glossary = glossary,
@@ -169,6 +217,10 @@ private class VoiceInputActionWindow(
             )
         )
     }
+
+    /** The language this dictation was found to be in, or null if it was not looked at. */
+    @Volatile
+    private var detectedLanguage: Language? = null
 
     private var recognizerView: MutableState<RecognizerView?> = mutableStateOf(null)
     private var modelException: MutableState<ModelDoesNotExistException?> = mutableStateOf(null)
@@ -275,8 +327,14 @@ private class VoiceInputActionWindow(
      * (Roman Urdu on the Latin Urdu one).
      */
     private fun isRomanUrdu(text: String): Boolean {
+        // English speech was written in English, there is nothing to turn into Roman Urdu.
+        val detected = detectedLanguage
+        if (detected == Language.English) return false
+
         val locales = manager.getActiveLocales()
-        val locale = locales.firstOrNull() ?: return false
+        val index = VoiceLanguageRouter.indexOfScriptLocale(
+            locales.map { it.language }, detected?.toWhisperString())
+        val locale = locales.getOrNull(index) ?: return false
         return when (context.getSetting(URDU_VOICE_SCRIPT)) {
             UrduVoiceScript.Urdu.id -> false
             // Leave Arabic, Persian and the other languages that share the script alone.
@@ -325,6 +383,10 @@ private class VoiceInputActionWindow(
             val sanitized = ModelOutputSanitizer.sanitize(localiseOutput(result), inputTransaction.textContext)
             inputTransaction.updatePartial(sanitized)
         }
+    }
+
+    override fun languageDetected(language: Language) {
+        detectedLanguage = language
     }
 
     override fun requestPermission(onGranted: () -> Unit, onRejected: () -> Unit): Boolean {

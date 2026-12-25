@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="harf_emoji_words_title">Emoji words</string>
+    <string name="harf_emoji_words_subtitle">Choose which emojis a word suggests</string>
+    <string name="harf_emoji_words_learn">Learn from my picks</string>
+    <string name="harf_emoji_words_learn_subtitle">Emojis you pick come first, and show after fewer letters over time. Kept on this phone. Never learns in password fields or incognito.</string>
+    <string name="harf_emoji_words_search">Find or add a word</string>
+    <string name="harf_emoji_words_add">Add \"%1$s\"</string>
+    <string name="harf_emoji_words_yours">Your words</string>
+    <string name="harf_emoji_words_learned">Learned from your picks</string>
+    <string name="harf_emoji_words_built_in">Built in</string>
+    <string name="harf_emoji_words_none">No emojis</string>
+    <string name="harf_emoji_words_forget_all">Forget everything learned</string>
+    <string name="harf_emoji_words_forget_all_subtitle">Your own words stay</string>
+    <string name="harf_emoji_words_forget_all_confirm">Forget which emojis you picked for which words?</string>
+    <string name="harf_emoji_words_forget">Forget</string>
+    <string name="harf_emoji_words_edit_emojis">Emojis, up to %1$d</string>
+    <string name="harf_emoji_words_edit_hint">Leave it empty to show no emoji for this word.</string>
+    <string name="harf_emoji_words_save">Save</string>
+    <string name="harf_emoji_words_cancel">Cancel</string>
+    <string name="harf_emoji_words_reset">Back to built in</string>
+    <string name="harf_emoji_words_remove_word">Remove \"%1$s\"</string>
+
+    <string name="harf_contact_names_title">Contact names</string>
+    <string name="harf_contact_names_subtitle">Suggest the names in your contacts. They are read on this phone only and never leave it.</string>
+    <string name="harf_contact_names_blocked">To use this, allow Contacts for harf in Android\'s app settings, then switch it on here.</string>
+</resources>

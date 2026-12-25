@@ -1,0 +1,53 @@
+name: Gboard-style QWERTY
+languages: "en en-US en-GB ur-Latn"
+description: QWERTY arranged like Gboard, with symbols on long press
+numberRowMode: UserConfigurable
+harfNumbers: true
+# Every long press symbol is spelled out below, only accents and quick actions are added to them.
+rows:
+  - letters:
+      - [q, "1", "%"]
+      - [w, "2", "%"]
+      - [e, "3", "%"]
+      - [r, "4", "%"]
+      - [t, "5", "%"]
+      - [y, "6", "%"]
+      - [u, "7", "%"]
+      - [i, "8", "%"]
+      - [o, "9", "%"]
+      - [p, "0", "%"]
+    attributes: &letters {moreKeyMode: LettersAndActions}
+  - letters:
+      - [a, "@", "%"]
+      - [s, "#", "%"]
+      - [d, "$", "%"]
+      - [f, "_", "%"]
+      - [g, "&", "%"]
+      - [h, "-", "%"]
+      - [j, "+", "%"]
+      - [k, "(", "%"]
+      - [l, ")", "%"]
+    attributes: *letters
+  - letters:
+      - $shift
+      - [z, "*", "%"]
+      - [x, '"', "%"]
+      - [c, "'", "%"]
+      - [v, ":", "%"]
+      - [b, ";", "%"]
+      - [n, "!", "%"]
+      - [m, "?", "%"]
+      - $delete
+    attributes: *letters
+  - bottom:
+      - {type: base, spec: "?123|!code/key_switch_alpha_symbol", attributes: {style: Functional, width: FunctionalKey, showPopup: false, moreKeyMode: OnlyExplicit, labelFlags: {autoXScale: true}}}
+      # Turns into @ in email fields and / in address fields
+      - {type: contextual, fallbackKey: ","}
+      - $action
+      - $space
+      - $period
+      - $enter
+layoutSetOverrides:
+  number: harf_gboard_123
+  symbols: harf_gboard_symbols
+  symbolsShifted: harf_gboard_symbols2

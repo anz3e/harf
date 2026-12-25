@@ -37,17 +37,7 @@ import java.io.File
 import kotlin.math.roundToInt
 
 @Composable
-fun FinetuningStateDisplay(navController: NavHostController, trainingState: TrainingStateWithModel, progress: Float, loss: Float) {
-    val context = LocalContext.current
-    val modelPath = if(LocalInspectionMode.current) { "" } else {
-        remember {
-            File(
-                ModelPaths.getModelDirectory(context = context),
-                trainingState.model!!
-            ).absolutePath
-        }
-    }
-
+fun FinetuningStateDisplay(trainingState: TrainingStateWithModel, progress: Float, loss: Float) {
     Spacer(modifier = Modifier.height(12.dp))
 
     Text("TRAINING IN PROGRESS", style = Typography.Heading.MediumMl, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
@@ -65,12 +55,7 @@ fun FinetuningStateDisplay(navController: NavHostController, trainingState: Trai
         Text("Loss: $loss")
     }
 
-    ModelNavigationItem(
-        navController = navController,
-        name = trainingState.model!!,
-        path = modelPath,
-        isPrimary = true
-    )
+    Text(trainingState.model!!, modifier = Modifier.padding(horizontal = 16.dp))
 }
 
 @Preview(showBackground = true)
@@ -79,7 +64,6 @@ fun FinetuningStatePreview() {
     ScrollableList {
         ScreenTitle("Finetuning", showBack = true)
         FinetuningStateDisplay(
-            navController = rememberNavController(),
             trainingState = TrainingStateWithModel(
                 TrainingState.Training,
                 "example model"

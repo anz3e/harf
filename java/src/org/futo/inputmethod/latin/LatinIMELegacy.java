@@ -60,6 +60,7 @@ import org.futo.inputmethod.compat.ViewOutlineProviderCompatUtils.InsetsUpdater;
 import org.futo.inputmethod.engine.ExpandableSuggestionBarConfiguration;
 import org.futo.inputmethod.engine.IMEInterface;
 import org.futo.inputmethod.engine.IMEManager;
+import org.futo.inputmethod.engine.general.GeneralIME;
 import org.futo.inputmethod.event.Event;
 import org.futo.inputmethod.event.HardwareEventDecoder;
 import org.futo.inputmethod.event.HardwareKeyboardEventDecoder;
@@ -824,12 +825,14 @@ public class LatinIMELegacy implements KeyboardActionListener,
     @Override
     public void pickSuggestionManually(final SuggestedWordInfo suggestionInfo) {
         final Event event = Event.createSuggestionPickedEvent(suggestionInfo);
-        mImeManager.getActiveIME(
-                mSettings.getCurrent()
-        ).onEvent(event);
+        final IMEInterface ime = mImeManager.getActiveIME(mSettings.getCurrent());
+        // An emoji replaces the word being typed, so read that word before it is gone.
+        final String replacedWord = ime instanceof GeneralIME
+                ? ((GeneralIME) ime).getComposingWord() : null;
+        ime.onEvent(event);
 
         if(suggestionInfo.isKindOf(SuggestedWordInfo.KIND_EMOJI_SUGGESTION)) {
-            getLatinIME().rememberEmojiSuggestion(suggestionInfo);
+            getLatinIME().rememberEmojiSuggestion(suggestionInfo, replacedWord);
         }
     }
 

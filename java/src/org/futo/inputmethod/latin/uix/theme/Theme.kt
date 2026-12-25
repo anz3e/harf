@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import org.futo.inputmethod.latin.uix.KeyboardColorScheme
@@ -119,7 +120,9 @@ fun UixThemeAuto(content: @Composable () -> Unit) {
 
     val theme: ThemeOption = getThemeOption(context, themeIdx).orDefault(context)
 
-    val colors = remember(theme.key) { theme.obtainColors(context) }
+    // The activities handle uiMode changes themselves, so light/dark themes have to be asked again
+    val uiMode = LocalConfiguration.current.uiMode
+    val colors = remember(theme.key, uiMode) { theme.obtainColors(context) }
 
     UixThemeWrapper(colorScheme = colors, content)
 }

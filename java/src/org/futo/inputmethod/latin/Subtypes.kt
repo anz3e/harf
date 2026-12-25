@@ -49,6 +49,8 @@ import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
 import org.futo.inputmethod.latin.uix.settings.SettingsActivity
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
 import org.futo.inputmethod.latin.uix.theme.Typography
+import org.futo.inputmethod.latin.utils.HarfLayoutStyle
+import org.futo.inputmethod.latin.utils.HarfLayoutStyles
 import org.futo.inputmethod.latin.utils.SubtypeLocaleUtils
 import org.futo.inputmethod.v2keyboard.LayoutManager
 import java.util.Locale
@@ -77,6 +79,12 @@ val SubtypesSetting = SettingsKey(
 val ActiveSubtype = SettingsKey(
     stringPreferencesKey("activeSubtype"),
     ""
+)
+
+/** Harf: id of the keyboard style picked at first setup or in settings, see [HarfLayoutStyle] */
+val HARF_LAYOUT_STYLE = SettingsKey(
+    stringPreferencesKey("harf_layout_style"),
+    HarfLayoutStyle.Default.id
 )
 
 val MultilingualBucketSetting = SettingsKey(
@@ -141,12 +149,45 @@ object Subtypes {
     fun findClosestLocaleLayouts(context: Context, locale: Locale): List<String> {
         val supportedLocales = LayoutManager.getLayoutMapping(context)
 
-        val perfectMatch = supportedLocales.keys.find { it.language == locale.language && it.country == locale.country }
+        // Script first, so that Urdu ("ur") isn't given the layouts of Roman Urdu ("ur_Latn")
+        val perfectMatch = supportedLocales.keys.find { it.language == locale.language && it.country == locale.country && it.script == locale.script }
+            ?: supportedLocales.keys.find { it.language == locale.language && it.country == locale.country }
         val languageMatch = supportedLocales.keys.find { it.language == locale.language }
 
         val match = perfectMatch ?: languageMatch
 
-        return match?.let { supportedLocales[it] } ?: listOf()
+        // Harf: a new language starts with the keyboard style the user picked
+        return HarfLayoutStyles.preferStyle(
+            match?.let { supportedLocales[it] } ?: listOf(),
+            HarfLayoutStyle.fromId(context.getSettingBlocking(HARF_LAYOUT_STYLE))
+        )
+    }
+
+    /** The keyboard style in use: the active layout's, or else the one picked last. */
+    fun getLayoutStyle(context: Context): HarfLayoutStyle =
+        HarfLayoutStyles.styleOf(context.getSettingBlocking(ActiveSubtype))
+            ?: HarfLayoutStyle.fromId(context.getSettingBlocking(HARF_LAYOUT_STYLE))
+
+    /**
+     * Switches the languages that use a Harf layout to another keyboard style, and remembers it for
+     * languages added later. Returns false if no language in use has a layout in that style.
+     */
+    fun setLayoutStyle(context: Context, style: HarfLayoutStyle): Boolean {
+        context.setSettingBlocking(HARF_LAYOUT_STYLE.key, style.id)
+
+        // At first setup the languages may not have been created yet
+        addDefaultSubtypesIfNecessary(context)
+
+        val subtypes = context.getSettingBlocking(SubtypesSetting)
+        val active = context.getSettingBlocking(ActiveSubtype)
+        val styled = HarfLayoutStyles.apply(subtypes, active, style) { locale ->
+            findClosestLocaleLayouts(context, getLocale(locale))
+        }
+
+        if(styled.subtypes != subtypes) context.setSettingBlocking(SubtypesSetting.key, styled.subtypes)
+        if(styled.active != active) context.setSettingBlocking(ActiveSubtype.key, styled.active)
+
+        return styled.subtypes.any { HarfLayoutStyles.styleOf(it) == style }
     }
 
     fun convertToSubtype(string: String): InputMethodSubtype {

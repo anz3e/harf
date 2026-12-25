@@ -1,1 +1,3 @@
 /build
+# Fetched by tools/fetch-lang-detector.sh
+/src/main/assets/lang_detect_*

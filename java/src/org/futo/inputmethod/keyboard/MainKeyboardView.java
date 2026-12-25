@@ -25,6 +25,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Paint.Align;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.util.AttributeSet;
@@ -177,6 +178,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
 
     private final TimerHandler mTimerHandler;
     private final int mLanguageOnSpacebarHorizontalMargin;
+    private final Path mSpacebarArrowPath = new Path();
 
     private MainKeyboardAccessibilityDelegate mAccessibilityDelegate;
 
@@ -856,6 +858,34 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         return "";
     }
 
+    /** Small arrows at both ends of the spacebar, left out when the language needs the room. */
+    private void drawSpacebarArrows(final Canvas canvas, final Paint paint,
+            final int width, final int height, final float languageWidth) {
+        final float size = mLanguageOnSpacebarTextSize * 0.3f;
+        final float inset = mLanguageOnSpacebarTextSize * 1.1f;
+        if (languageWidth / 2.0f + inset + size * 3.0f > width / 2.0f) {
+            return;
+        }
+
+        final float centerY = height / 2.0f;
+        final Paint.Style style = paint.getStyle();
+        final float strokeWidth = paint.getStrokeWidth();
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1.0f, mLanguageOnSpacebarTextSize * 0.08f));
+
+        mSpacebarArrowPath.rewind();
+        mSpacebarArrowPath.moveTo(inset + size, centerY - size);
+        mSpacebarArrowPath.lineTo(inset, centerY);
+        mSpacebarArrowPath.lineTo(inset + size, centerY + size);
+        mSpacebarArrowPath.moveTo(width - inset - size, centerY - size);
+        mSpacebarArrowPath.lineTo(width - inset, centerY);
+        mSpacebarArrowPath.lineTo(width - inset - size, centerY + size);
+        canvas.drawPath(mSpacebarArrowPath, paint);
+
+        paint.setStyle(style);
+        paint.setStrokeWidth(strokeWidth);
+    }
+
     private void drawLanguageOnSpacebar(final Key key, final Canvas canvas, final Paint paint, final int color) {
         final Keyboard keyboard = getKeyboard();
         if (keyboard == null) {
@@ -894,6 +924,11 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         canvas.clipRect(0, 0, width, height);
         if(mLanguageSwipeProgress == 0.0f || mSurroundingLanguages == null) {
             canvas.drawText(language, width / 2, baseline - descent, paint);
+            if (mDrawableProvider.getSpacebarArrows() && !language.isEmpty()
+                    && !key.getUseVerticalSwipe()) {
+                drawSpacebarArrows(canvas, paint, width, height,
+                        TypefaceUtils.getStringWidth(language, paint));
+            }
         } else {
             float sign = Math.signum(mLanguageSwipeProgress);
 

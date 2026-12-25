@@ -42,4 +42,13 @@ data class AdvancedThemeOptions(
     val hintWeight: Float? = null,
 
     val centerHints: Boolean = false,
+
+    /** Harf: draw the enter key like the other function keys instead of as a coloured pill */
+    val plainActionKey: Boolean = false,
+
+    /** Harf: make keys taller so the gap between rows matches the gap between keys */
+    val tightRows: Boolean = false,
+
+    /** Harf: small arrows at both ends of the spacebar, when there is a language to show on it */
+    val spacebarArrows: Boolean = false,
 )

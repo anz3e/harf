@@ -16,7 +16,6 @@
 
 package org.futo.inputmethod.latin;
 
-import android.Manifest;
 import android.content.Context;
 import android.text.TextUtils;
 import android.util.Log;
@@ -33,7 +32,6 @@ import org.futo.inputmethod.latin.SuggestedWords.SuggestedWordInfo;
 import org.futo.inputmethod.latin.common.ComposedData;
 import org.futo.inputmethod.latin.common.Constants;
 import org.futo.inputmethod.latin.common.StringUtils;
-import org.futo.inputmethod.latin.permissions.PermissionsUtil;
 import org.futo.inputmethod.latin.personalization.UserHistoryDictionary;
 import org.futo.inputmethod.latin.settings.Settings;
 import org.futo.inputmethod.latin.settings.SettingsValues;
@@ -88,6 +86,7 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         DICT_TYPE_TO_CLASS.put(Dictionary.TYPE_EMAIL, EmailDictionary.class);
         DICT_TYPE_TO_CLASS.put(Dictionary.TYPE_USER_HISTORY, UserHistoryDictionary.class);
         DICT_TYPE_TO_CLASS.put(Dictionary.TYPE_USER, UserBinaryDictionary.class);
+        DICT_TYPE_TO_CLASS.put(Dictionary.TYPE_CONTACTS, ContactsBinaryDictionary.class);
     }
 
     private static final String DICT_FACTORY_METHOD_NAME = "getDictionary";
@@ -116,8 +115,15 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         mValidSpellingWordWriteCache = cache;
     }
 
+    // Harf: whether the current dictionaries were set up with contact names, null before any are.
+    @Nullable private Boolean mWithContacts = null;
+    @Nullable private Context mContext = null;
+
     @Override
     public boolean isForLocales(final List<Locale> locales) {
+        // The contact names setting changed, so the dictionaries need another reset.
+        if(mWithContacts != null && mWithContacts != ContactNames.isAllowed(mContext)) return false;
+
         if(locales.size() != mDictionaryGroups.size()) return false;
         for(int i=0; i<locales.size(); i++) {
             if(locales.get(i) != mDictionaryGroups.get(i).mLocale) return false;
@@ -377,10 +383,14 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         final HashSet<String> subDictTypesToUse = new HashSet<>();
         subDictTypesToUse.add(Dictionary.TYPE_USER);
 
-        // Do not use contacts dictionary if we do not have permissions to read contacts.
-        final boolean contactsPermissionGranted = PermissionsUtil.checkAllPermissionsGranted(
-                context, Manifest.permission.READ_CONTACTS);
-        if (useContactsDict && contactsPermissionGranted) {
+        // Harf: only with the setting on and permission to read contacts. This asks for both itself
+        // rather than going by useContactsDict, which may be from before the setting changed.
+        final boolean withContacts = ContactNames.isAllowed(context);
+        final boolean contactsWentAway = !withContacts
+                && (mWithContacts == null || mWithContacts);
+        mContext = context;
+        mWithContacts = withContacts;
+        if (withContacts) {
             subDictTypesToUse.add(Dictionary.TYPE_CONTACTS);
         }
         if (usePersonalizedDicts) {
@@ -479,6 +489,8 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
                     dictionarySetToCleanup.closeDict(dictType);
                 }
             }
+
+            if (contactsWentAway) ContactsBinaryDictionary.deleteStored(context);
         } finally {
             UserHistoryDictionary.forceUncleanClose = false;
         }
@@ -807,8 +819,10 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
     @Override
     public ArrayList<Integer> getValidNextCodePoints(ComposedData composedData) {
         final ArrayList<Integer> codePoints = new ArrayList<>();
+        final boolean useContacts = ContactNames.isUsableInCurrentField();
         for(DictionaryGroup dictionaryGroup : mDictionaryGroups) {
             for (final String dictType : ALL_DICTIONARY_TYPES) {
+                if (!useContacts && Dictionary.TYPE_CONTACTS.equals(dictType)) continue;
                 final Dictionary dictionary = dictionaryGroup.getDict(dictType);
                 if (null == dictionary) continue;
                 final ArrayList<Integer> codes =
@@ -909,8 +923,10 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
             }
         }
 
+        final boolean useContacts = ContactNames.isUsableInCurrentField();
         for(DictionaryGroup dictionaryGroup : mDictionaryGroups) {
             for (final String dictType : ALL_DICTIONARY_TYPES) {
+                if (!useContacts && Dictionary.TYPE_CONTACTS.equals(dictType)) continue;
                 final Dictionary dictionary = dictionaryGroup.getDict(dictType);
                 if (null == dictionary) continue;
                 final float weightForLocale = composedData.mIsBatchMode
@@ -1087,6 +1103,7 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
     }
 
     private boolean mPrevBadWordsAllowed = false;
+    private boolean mPrevContactsInSwipe = false;
     private Keyboard mPrevKeyboard = null;
     private ArrayList<DictionaryGroup> mTrieCorrespondingGroups;
 
@@ -1124,6 +1141,11 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
             needsToRecreate = true;
         }
 
+        final boolean contactsInSwipe = ContactNames.isUsableInCurrentField();
+        if(mPrevContactsInSwipe != contactsInSwipe) {
+            needsToRecreate = true;
+        }
+
         if(!needsToRecreate) return;
 
         if(!hasAtLeastOneInitializedMainDictionary()) return;
@@ -1147,6 +1169,7 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
                 dicts.add(group.getDict(Dictionary.TYPE_MAIN));
                 dicts.add(group.getDict(Dictionary.TYPE_USER));
                 dicts.add(group.getDict(Dictionary.TYPE_USER_HISTORY));
+                if(contactsInSwipe) dicts.add(group.getDict(Dictionary.TYPE_CONTACTS));
 
                 addDictionaryTries(dicts, info.getLetters(), trieArray, allowBadWords);
                 int newLength = trieArray.size();
@@ -1157,6 +1180,7 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
             }
 
             mPrevBadWordsAllowed = allowBadWords;
+            mPrevContactsInSwipe = contactsInSwipe;
             swipeDecoderDictionary.updateKeyboard(new SwipeDecoderDictionary.PendingLayoutInfo(info, trieArray));
             sTriesAreInvalid = trieArray.isEmpty();
         }

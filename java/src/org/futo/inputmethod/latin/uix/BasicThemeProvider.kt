@@ -166,6 +166,9 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
 
     override val hintColor: Int?
 
+    override val spacebarArrows: Boolean
+        get() = colorScheme.extended.advancedThemeOptions.spacebarArrows
+
     override var typefaceOverride: Typeface? = null
     override val themeTypeface: Typeface?
 
@@ -434,7 +437,14 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
         val actionKeyRadius = 128.dp * roundness
 
         keyStyles = mapOf(
-            KeyVisualStyle.Action to if(expertMode) {
+            KeyVisualStyle.Action to if(advanced.plainActionKey) {
+                makeVisualStyle(
+                    functionalKeyColor,
+                    if(expertMode) Color(onKeyColor).copy(alpha = 0.2f).toArgb() else onKeyColor,
+                    highlight, highlightForeground,
+                    keyCornerRadius
+                )
+            } else if(expertMode) {
                 VisualStyleDescriptor(
                     backgroundDrawable = coloredRoundedRectangle(colorScheme.outline.copy(alpha = 0.1f).toArgb(), dp(actionKeyRadius)),
                     foregroundColor    = colorScheme.onSurface.copy(alpha = 0.6f).toArgb(),

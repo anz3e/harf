@@ -141,7 +141,11 @@ fun LayoutPreview(name: String, locale: Locale, onClick: () -> Unit) {
 
 @Preview
 @Composable
-fun SelectLayoutsScreen(navController: NavHostController = rememberNavController(), locale: Locale = Locale.ENGLISH) {
+fun SelectLayoutsScreen(
+    navController: NavHostController = rememberNavController(),
+    locale: Locale = Locale.ENGLISH,
+    fromLanguagePage: Boolean = false
+) {
     val context = LocalContext.current
 
     val layoutMapping = remember { LayoutManager.getLayoutMapping(context) }
@@ -161,9 +165,11 @@ fun SelectLayoutsScreen(navController: NavHostController = rememberNavController
             LayoutPreview(it, locale) {
                 Subtypes.addLanguage(context, locale, it)
 
-                // Go back to languages
-                for(x in 0 until 3) navController.navigateUp()
-                navController.navigate("languages")
+                if(fromLanguagePage) {
+                    navController.navigateUp()
+                } else if(!navController.popBackStack("languages", inclusive = false)) {
+                    navController.navigate("languages")
+                }
             }
         }
     }

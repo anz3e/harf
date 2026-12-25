@@ -16,7 +16,6 @@
 
 package org.futo.inputmethod.latin;
 
-import android.Manifest;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.database.ContentObserver;
@@ -26,7 +25,6 @@ import android.util.Log;
 
 import org.futo.inputmethod.latin.ContactsManager.ContactsChangedListener;
 import org.futo.inputmethod.latin.define.DebugFlags;
-import org.futo.inputmethod.latin.permissions.PermissionsUtil;
 import org.futo.inputmethod.latin.utils.ExecutorUtils;
 
 import java.util.ArrayList;
@@ -42,7 +40,7 @@ public class ContactsContentObserver implements Runnable {
     private final ContactsManager mManager;
     private final AtomicBoolean mRunning = new AtomicBoolean(false);
 
-    private ContentObserver mContentObserver;
+    private volatile ContentObserver mContentObserver;
     private ContactsChangedListener mContactsChangedListener;
 
     public ContactsContentObserver(final ContactsManager manager, final Context context) {
@@ -51,10 +49,9 @@ public class ContactsContentObserver implements Runnable {
     }
 
     public void registerObserver(final ContactsChangedListener listener) {
-        if (!PermissionsUtil.checkAllPermissionsGranted(
-                mContext, Manifest.permission.READ_CONTACTS)) {
-            Log.i(TAG, "No permission to read contacts. Not registering the observer.");
-            // do nothing if we do not have the permission to read contacts.
+        if (!ContactNames.isAllowed(mContext)) {
+            Log.i(TAG, "Not allowed to read contacts. Not registering the observer.");
+            // Do nothing if the setting is off or we may not read contacts.
             return;
         }
 
@@ -75,9 +72,8 @@ public class ContactsContentObserver implements Runnable {
 
     @Override
     public void run() {
-        if (!PermissionsUtil.checkAllPermissionsGranted(
-                mContext, Manifest.permission.READ_CONTACTS)) {
-            Log.i(TAG, "No permission to read contacts. Not updating the contacts.");
+        if (!ContactNames.isAllowed(mContext)) {
+            Log.i(TAG, "Not allowed to read contacts. Not updating the contacts.");
             unregister();
             return;
         }
@@ -88,19 +84,21 @@ public class ContactsContentObserver implements Runnable {
             }
             return;
         }
-        if (haveContentsChanged()) {
-            if (DebugFlags.DEBUG_ENABLED) {
-                Log.d(TAG, "run() : Contacts have changed. Notifying listeners.");
+        try {
+            if (haveContentsChanged()) {
+                if (DebugFlags.DEBUG_ENABLED) {
+                    Log.d(TAG, "run() : Contacts have changed. Notifying listeners.");
+                }
+                mContactsChangedListener.onContactsChange();
             }
-            mContactsChangedListener.onContactsChange();
+        } finally {
+            mRunning.set(false);
         }
-        mRunning.set(false);
     }
 
     boolean haveContentsChanged() {
-        if (!PermissionsUtil.checkAllPermissionsGranted(
-                mContext, Manifest.permission.READ_CONTACTS)) {
-            Log.i(TAG, "No permission to read contacts. Marking contacts as not changed.");
+        if (!ContactNames.isAllowed(mContext)) {
+            Log.i(TAG, "Not allowed to read contacts. Marking contacts as not changed.");
             return false;
         }
 
@@ -131,6 +129,11 @@ public class ContactsContentObserver implements Runnable {
     }
 
     public void unregister() {
-        mContext.getContentResolver().unregisterContentObserver(mContentObserver);
+        // Null when it was never registered; also called from the observer's own thread.
+        final ContentObserver observer = mContentObserver;
+        mContentObserver = null;
+        if (observer != null) {
+            mContext.getContentResolver().unregisterContentObserver(observer);
+        }
     }
 }

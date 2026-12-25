@@ -165,6 +165,9 @@ public final class Suggest {
             final float autoCorrectionThreshold, final boolean numberRowActive
     ) {
         final String typedWordString = wordComposer.getTypedWord();
+        // Harf: contact names being typed go ahead of ordinary words.
+        ContactNames.promote(suggestionResults, typedWordString, isCorrectionEnabled,
+                autoCorrectionThreshold);
         final int trailingSingleQuotesCount =
                 StringUtils.getTrailingSingleQuotesCount(typedWordString);
         final String consideredWord = trailingSingleQuotesCount > 0

@@ -3698,6 +3698,10 @@ int whisper_lang_auto_detect_with_state(
     return logits_id[0].second;
 }
 
+void whisper_set_audio_ctx(struct whisper_context * ctx, int n_audio_ctx) {
+    ctx->state->exp_n_audio_ctx = std::max(0, std::min(n_audio_ctx, whisper_n_audio_ctx(ctx)));
+}
+
 int whisper_lang_auto_detect(
         struct whisper_context * ctx,
         int   offset_ms,

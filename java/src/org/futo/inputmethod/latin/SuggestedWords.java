@@ -296,6 +296,10 @@ public class SuggestedWords {
         public static final int KIND_OOV_CORRECTION = 10; // Most probable string correction
         public static final int KIND_EMOJI_SUGGESTION = 11;
         public static final int KIND_UNDO = 12;
+        // Harf: picking one of these adds it after the text instead of replacing the word.
+        // KIND_DATE is separated by a space and has the day offset (-1, 0, 1) as mCandidateIndex.
+        public static final int KIND_DATE = 13;
+        public static final int KIND_MATH_RESULT = 14;
 
         public static final int KIND_FLAG_POSSIBLY_OFFENSIVE = 0x80000000;
         public static final int KIND_FLAG_EXACT_MATCH = 0x40000000;

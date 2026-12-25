@@ -1,24 +1,28 @@
 name: Harf QWERTY
 languages: "en en-US en-GB ur-Latn"
 description: Compact QWERTY with digits and symbols on long press and period flicks
-numberRowMode: AlwaysDisabled
-# Functional keys (shift, delete, 123, enter) at 15%, the two bottom punctuation keys at 10%.
+# The number row follows the user's setting. While it is shown, the top row drops its digits.
+numberRowMode: UserConfigurable
+harfNumbers: true
+# Enter at 15%, the other small keys of the bottom row at 10%. Shift and delete are a bit narrower
+# than the space they have (15%), which leaves a small gap beside the letters.
 overrideWidths:
   FunctionalKey: 0.15
   Custom1: 0.1
+  Custom2: 0.135
 rows:
   # Numbers on top row, symbols on rows 2 and 3, accents appended by the "%" marker.
   - letters:
-      - [q, "1", "%|%", "%"]
-      - [w, "2", '\', "%"]
-      - [e, "3", "|", "%"]
-      - [r, "4", "=", "%"]
-      - [t, "5", "[", "%"]
-      - [y, "6", "]", "%"]
-      - [u, "7", "<", "%"]
-      - [i, "8", ">", "%"]
-      - [o, "9", "{", "%"]
-      - [p, "0", "}", "%"]
+      - [q, "1", "¹", "½", "⅓", "¼", "⅛", "%|%", "%"]
+      - [w, "2", "²", "⅔", "⅖", '\', "%"]
+      - [e, "3", "³", "¾", "⅗", "⅜", "|", "%"]
+      - [r, "4", "⁴", "⅘", "=", "%"]
+      - [t, "5", "⁵", "⅚", "⅝", "[", "%"]
+      - [y, "6", "⁶", "]", "%"]
+      - [u, "7", "⁷", "⅞", "<", "%"]
+      - [i, "8", "⁸", ">", "%"]
+      - [o, "9", "⁹", "{", "%"]
+      - [p, "0", "⁰", "°", "ⁿ", "}", "%"]
   - letters:
       - [a, "@", "%"]
       - [s, "#", "%"]
@@ -30,7 +34,7 @@ rows:
       - [k, "(", "%"]
       - [l, ")", "%"]
   - letters:
-      - $shift
+      - {type: shift, attributes: {width: Custom2}}
       - [z, '_', "~", "%"]
       - [x, '$', "Rs", "dh", "%"]
       - [c, '"', "%"]
@@ -38,9 +42,11 @@ rows:
       - [b, ":", "%"]
       - [n, ";", "%"]
       - [m, "/", "%"]
-      - $delete
+      - {type: delete, attributes: {width: Custom2}}
   - bottom:
-      - {type: base, spec: "123|!code/key_to_number_layout", attributes: {style: Functional, width: FunctionalKey, showPopup: false, labelFlags: {autoXScale: true}}}
+      - {type: base, spec: "123|!code/key_to_number_layout", attributes: {style: Functional, width: Custom1, showPopup: false, labelFlags: {autoXScale: true}}}
+      # The action key: emoji unless the user picked another action (or none, then space grows)
+      - {type: action, attributes: {width: Custom1}}
       - {type: base, spec: ",", attributes: {width: Custom1}}
       - $space
       # Period flick: tap for ".", flick left for "!", flick right for "?",
@@ -49,6 +55,7 @@ rows:
         primary:
           type: base
           spec: "."
+          hint: ",!?"
           moreKeys: [",", "?", "!", "-", "_", "/", "@", "#"]
         left: "!"
         right: "?"

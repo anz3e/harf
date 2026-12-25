@@ -68,6 +68,9 @@ interface RecognizerViewListener {
 
     fun partialResult(result: String)
 
+    /** The recording was in [language] and is about to be transcribed as that. */
+    fun languageDetected(language: Language) { }
+
     // Return true if a permission modal was shown, otherwise return false
     fun requestPermission(onGranted: () -> Unit, onRejected: () -> Unit): Boolean
 
@@ -169,7 +172,7 @@ class RecognizerView(
         }
 
         override fun languageDetected(language: Language) {
-            // TODO
+            listener.languageDetected(language)
         }
 
         override fun modelLoadingFailed() {

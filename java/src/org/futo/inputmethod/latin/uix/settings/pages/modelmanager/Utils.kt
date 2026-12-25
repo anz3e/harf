@@ -22,14 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavHostController
-import androidx.navigation.compose.rememberNavController
 import org.futo.inputmethod.latin.uix.findActivity
 import org.futo.inputmethod.latin.uix.findSettingsActivity
 import org.futo.inputmethod.latin.uix.settings.EXPORT_GGUF_MODEL_REQUEST
 import org.futo.inputmethod.latin.uix.settings.IMPORT_RESOURCE_FILE_REQUEST
 import org.futo.inputmethod.latin.xlm.ModelInfo
-import org.futo.inputmethod.latin.xlm.ModelInfoLoader
 import java.io.File
 import java.text.CharacterIterator
 import java.text.StringCharacterIterator
@@ -59,17 +56,6 @@ fun triggerModelExport(context: Context, file: File) {
     val activity = findSettingsActivity(context)!!
     activity.updateFileBeingSaved(file)
     activity.startActivityForResult(intent, EXPORT_GGUF_MODEL_REQUEST)
-}
-
-@Composable
-fun ModelScreenNav(file: File, navController: NavHostController = rememberNavController()) {
-    val loader = remember { ModelInfoLoader(name = file.nameWithoutExtension, path = file) }
-    val model = remember { loader.loadDetails() }
-    if(model != null) {
-        ManageModelScreen(model = model, navController)
-    } else {
-        DamagedModelScreen(model = loader, navController)
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

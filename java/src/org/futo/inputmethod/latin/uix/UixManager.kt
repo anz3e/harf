@@ -144,11 +144,6 @@ import org.futo.inputmethod.latin.uix.theme.KeyboardSurfaceShaderBackground
 import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.inputmethod.latin.uix.theme.UixThemeAuto
 import org.futo.inputmethod.latin.uix.theme.UixThemeWrapper
-import org.futo.inputmethod.updates.autoDeferManualUpdateIfNeeded
-import org.futo.inputmethod.updates.deferManualUpdate
-import org.futo.inputmethod.updates.isManualUpdateTimeExpired
-import org.futo.inputmethod.updates.openManualUpdateCheck
-import org.futo.inputmethod.updates.retrieveSavedLastUpdateCheckResult
 import org.futo.inputmethod.v2keyboard.ComputedKeyboardSize
 import org.futo.inputmethod.v2keyboard.getPrimaryLayoutOverride
 import org.futo.inputmethod.v2keyboard.FloatingKeyboardSize
@@ -609,6 +604,10 @@ class UixManager(private val latinIME: LatinIME) {
     private val inputSession = mutableIntStateOf(0)
 
     private fun setEditorState(hasText: Boolean, hasSelection: Boolean) {
+        // Sent or cleared by the app: what typing hid is of use again, as in a fresh field.
+        if (!hasText && editorHasText.value) {
+            inlineStuffHiddenByTyping.value = false
+        }
         editorHasText.value = hasText
         hasTextSelection.value = hasSelection
         if (!hasText) {
@@ -622,7 +621,10 @@ class UixManager(private val latinIME: LatinIME) {
 
     fun onEnterPressed() {
         // Enter isn't typing: clips and autofill chips that were showing before it stay.
-        inlineStuffHiddenByTyping.value = hiddenByTypingBeforeLastInput
+        // It must not hide them again either, when a send action has just emptied the field.
+        if (!hiddenByTypingBeforeLastInput) {
+            inlineStuffHiddenByTyping.value = false
+        }
         if (editorHasText.value) {
             isActionsExpanded.value = true
         }
@@ -1492,70 +1494,6 @@ class UixManager(private val latinIME: LatinIME) {
         }
     }
 
-    suspend fun showUpdateNoticeIfNeeded() {
-        if(!BuildConfig.UPDATE_CHECKING) return
-
-        autoDeferManualUpdateIfNeeded(latinIME)
-
-        val updateInfo = retrieveSavedLastUpdateCheckResult(latinIME)
-        if(updateInfo != null && updateInfo.isNewer()) {
-            /*if(!latinIME.getSetting(DISABLE_UPDATE_REMINDER)) {
-                numSuggestionsSinceNotice = 0
-                currentNotice.value = object : ImportantNotice {
-                    @Composable
-                    override fun getText(): String {
-                        return "Update available: ${updateInfo.nextVersionString}"
-                    }
-
-                    override fun onDismiss(context: Context) {
-                        currentNotice.value = null
-                    }
-
-                    override fun onOpen(context: Context) {
-                        currentNotice.value = null
-
-                        val intent = Intent(context, SettingsActivity::class.java)
-                        intent.putExtra("navDest", "update")
-
-                        if (context !is Activity) {
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-
-                        context.startActivity(intent)
-                    }
-                }
-            }*/
-        } else {
-            if(isManualUpdateTimeExpired(latinIME)) {
-                numSuggestionsSinceNotice = 0
-                currentNotice.value = object : ImportantNotice {
-                    @Composable
-                    override fun getText(): String {
-                        return stringResource(R.string.keyboard_actionbar_manual_update_check_notice)
-                    }
-
-                    override fun onDismiss(context: Context, auto: Boolean) {
-                        currentNotice.value = null
-
-                        runBlocking {
-                            deferManualUpdate(latinIME)
-                        }
-                    }
-
-                    override fun onOpen(context: Context) {
-                        currentNotice.value = null
-                        context.openManualUpdateCheck()
-
-                        runBlocking {
-                            deferManualUpdate(latinIME)
-                        }
-                    }
-                }
-
-            }
-        }
-    }
-
     fun onColorSchemeChanged() {
         setContent()
     }
@@ -1582,9 +1520,12 @@ class UixManager(private val latinIME: LatinIME) {
     }
 
     fun setSuggestions(suggestedWords: SuggestedWords?, rtlSubtype: Boolean, cfg: ExpandableSuggestionBarConfiguration) {
-        this.suggestedWords.value = suggestedWords
+        // Often called from another thread. Looking up emojis takes a moment, so do that before
+        // changing anything: otherwise the last word's emojis show next to the new word.
+        val emojis = emojisFor(suggestedWords)
+        this.emojiSuggestions.value = emojis
         this.expandableSuggestionCfg.value = cfg
-        this.emojiSuggestions.value = emojisFor(suggestedWords)
+        this.suggestedWords.value = suggestedWords
 
         if(currentNotice.value != null && suggestedWords?.isEmpty != true) {
             if(numSuggestionsSinceNotice > 0) {

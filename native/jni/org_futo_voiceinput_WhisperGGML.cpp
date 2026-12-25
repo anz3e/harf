@@ -2,6 +2,7 @@
 #include <vector>
 #include <map>
 #include <algorithm>
+#include <cmath>
 #include <jni.h>
 #include <bits/sysconf.h>
 #include "ggml/whisper.h"
@@ -58,6 +59,53 @@ static jlong WhisperGGML_openFromBuffer(JNIEnv *env, jclass clazz, jobject buffe
     return reinterpret_cast<jlong>(state);
 }
 
+// Number of threads to run a model with
+static int get_num_threads() {
+    long num_procs = sysconf(_SC_NPROCESSORS_ONLN);
+    if(num_procs < 2 || num_procs > 16) num_procs = 6; // Make sure the number is sane
+    return (int)num_procs;
+}
+
+// Returns the probability of each requested language, an empty array if the model couldn't tell,
+// or null if cancelled.
+static jfloatArray WhisperGGML_detectLanguages(JNIEnv *env, jobject instance, jlong handle, jfloatArray samples_array, jobjectArray languages) {
+    auto *state = reinterpret_cast<WhisperModelState *>(handle);
+    state->cancel_flag = 0;
+
+    const jsize num_languages = env->GetArrayLength(languages);
+    std::vector<jfloat> result;
+
+    // Whisper only listens to the first 30 seconds. Under a fifth of a second there's nothing to hear.
+    const int num_samples = std::min((int)env->GetArrayLength(samples_array), 16000 * 30);
+    if(num_samples >= 3200 && whisper_is_multilingual(state->context)) {
+        std::vector<float> samples(num_samples);
+        env->GetFloatArrayRegion(samples_array, 0, num_samples, samples.data());
+
+        const int num_threads = get_num_threads();
+        const int audio_frames = (num_samples + 319) / 320;
+        std::vector<float> probs(whisper_lang_max_id() + 1, 0.0f);
+
+        // A window just past the end of the speech is several times faster than the full 30 s and
+        // tells English and Urdu apart just as well.
+        whisper_set_audio_ctx(state->context, std::max(160, std::min(1500, audio_frames + 32)));
+        if(whisper_pcm_to_mel(state->context, samples.data(), num_samples, num_threads) == 0
+                && whisper_lang_auto_detect(state->context, 0, num_threads, probs.data()) >= 0) {
+            for (jsize i=0; i<num_languages; i++) {
+                jstring jstr = static_cast<jstring>(env->GetObjectArrayElement(languages, i));
+                const int id = whisper_lang_id(jstring2string(env, jstr).c_str());
+                env->DeleteLocalRef(jstr);
+                result.push_back(id >= 0 ? probs[id] : 0.0f);
+            }
+        }
+    }
+
+    if(state->cancel_flag) return nullptr;
+
+    jfloatArray array = env->NewFloatArray((jsize)result.size());
+    if(array && !result.empty()) env->SetFloatArrayRegion(array, 0, (jsize)result.size(), result.data());
+    return array;
+}
+
 static jstring WhisperGGML_infer(JNIEnv *env, jobject instance, jlong handle, jfloatArray samples_array, jstring prompt, jobjectArray languages, jobjectArray bail_languages, jint decoding_mode, jboolean suppress_non_speech_tokens) {
     AKLOGI("Attempting to infer model...");
 
@@ -88,16 +136,13 @@ static jstring WhisperGGML_infer(JNIEnv *env, jobject instance, jlong handle, jf
     size_t num_samples = env->GetArrayLength(samples_array);
     jfloat *samples = env->GetFloatArrayElements(samples_array, nullptr);
 
-    long num_procs = sysconf(_SC_NPROCESSORS_ONLN);
-    if(num_procs < 2 || num_procs > 16) num_procs = 6; // Make sure the number is sane
-
     whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     wparams.print_progress = false;
     wparams.print_realtime = false;
     wparams.print_special = false;
     wparams.print_timestamps = false;
     wparams.max_tokens = 256;
-    wparams.n_threads = (int)num_procs;
+    wparams.n_threads = get_num_threads();
 
     // A short audio window is only safe with models trained for it (FUTO's ACFT models). Urdu
     // fine-tunes are not, and repeat the whole sentence, so give Urdu a wider window.
@@ -214,6 +259,7 @@ static jstring WhisperGGML_infer(JNIEnv *env, jobject instance, jlong handle, jf
         AKLOGE("WhisperGGML whisper_full failed with non-zero code %d", res);
     }
     AKLOGI("whisper_full finished");
+    env->ReleaseFloatArrayElements(samples_array, samples, JNI_ABORT);
 
     whisper_print_timings(state->context);
 
@@ -240,6 +286,25 @@ static jstring WhisperGGML_infer(JNIEnv *env, jobject instance, jlong handle, jf
 
     jstring jstr = string2jstring(env, output.c_str());
     return jstr;
+}
+
+// Average log probability of the tokens in the last result: near 0 when the model was sure of what
+// it heard, lower the more it was guessing.
+static jfloat WhisperGGML_getConfidence(JNIEnv *env, jclass clazz, jlong handle) {
+    auto *state = reinterpret_cast<WhisperModelState *>(handle);
+
+    double sum = 0.0;
+    int count = 0;
+    const int n_segments = whisper_full_n_segments(state->context);
+    for (int i = 0; i < n_segments; i++) {
+        const int n_tokens = whisper_full_n_tokens(state->context, i);
+        for (int j = 0; j < n_tokens; j++) {
+            sum += log(std::max(1e-9f, whisper_full_get_token_p(state->context, i, j)));
+            count++;
+        }
+    }
+
+    return count > 0 ? (jfloat)(sum / count) : -9.0f;
 }
 
 static void WhisperGGML_close(JNIEnv *env, jclass clazz, jlong handle) {
@@ -272,6 +337,16 @@ static const JNINativeMethod sMethods[] = {
                 const_cast<char *>("inferNative"),
                 const_cast<char *>("(J[FLjava/lang/String;[Ljava/lang/String;[Ljava/lang/String;IZ)Ljava/lang/String;"),
                 reinterpret_cast<void *>(WhisperGGML_infer)
+        },
+        {
+                const_cast<char *>("detectLanguagesNative"),
+                const_cast<char *>("(J[F[Ljava/lang/String;)[F"),
+                reinterpret_cast<void *>(WhisperGGML_detectLanguages)
+        },
+        {
+                const_cast<char *>("getConfidenceNative"),
+                const_cast<char *>("(J)F"),
+                reinterpret_cast<void *>(WhisperGGML_getConfidence)
         },
         {
                 const_cast<char *>("cancelNative"),

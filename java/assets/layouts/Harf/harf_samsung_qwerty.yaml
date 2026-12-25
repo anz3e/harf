@@ -1,0 +1,54 @@
+name: Samsung-style QWERTY
+languages: "en en-US en-GB ur-Latn"
+description: QWERTY arranged like Samsung Keyboard, with symbols on long press
+numberRowMode: UserConfigurable
+harfNumbers: true
+# Every long press symbol is spelled out below, only accents and quick actions are added to them.
+# Shift and delete leave a small gap beside the letters.
+overrideWidths:
+  Custom2: 0.135
+rows:
+  - letters:
+      - [q, "1", "%"]
+      - [w, "2", "%"]
+      - [e, "3", "%"]
+      - [r, "4", "%"]
+      - [t, "5", "%"]
+      - [y, "6", "%"]
+      - [u, "7", "%"]
+      - [i, "8", "%"]
+      - [o, "9", "%"]
+      - [p, "0", "%"]
+    attributes: &letters {moreKeyMode: LettersAndActions}
+  - letters:
+      - [a, "!", "%"]
+      - [s, "@", "%"]
+      - [d, "#", "%"]
+      - [f, "%|%", "%"]
+      - [g, "^", "%"]
+      - [h, "&", "%"]
+      - [j, "*", "%"]
+      - [k, "(", "%"]
+      - [l, ")", "%"]
+    attributes: *letters
+  - letters:
+      - {type: shift, attributes: {width: Custom2}}
+      - [z, "-", "%"]
+      - [x, "'", "%"]
+      - [c, '"', "%"]
+      - [v, ":", "%"]
+      - [b, ";", "%"]
+      - [n, ",", "%"]
+      - [m, "?", "%"]
+      - {type: delete, attributes: {width: Custom2}}
+    attributes: *letters
+  - bottom:
+      - {type: base, spec: "!#1|!code/key_switch_alpha_symbol", attributes: {style: Functional, width: FunctionalKey, showPopup: false, moreKeyMode: OnlyExplicit, labelFlags: {autoXScale: true}}}
+      - $action
+      - $space
+      - {type: base, spec: ".", hint: " ", moreKeys: [",", "?", "!", "-", "'", '"', "@", ":", ";", "/"], attributes: {style: Normal, moreKeyMode: OnlyExplicit}}
+      - $enter
+layoutSetOverrides:
+  number: harf_samsung_123
+  symbols: harf_samsung_symbols
+  symbolsShifted: harf_samsung_symbols

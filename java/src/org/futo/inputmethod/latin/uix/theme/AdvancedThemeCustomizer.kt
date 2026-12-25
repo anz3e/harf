@@ -120,6 +120,9 @@ class AdvancedThemeMatcher(
     val identityRect = Rect(0,0,0,0)
     val identityGap = RectF(1.0f, 1.0f, 1.0f, 1.0f)
 
+    // The vertical gap is twice the horizontal one and lies below the key. Give half of it back.
+    private val defaultGap = if(theme.tightRows) RectF(1.0f, 1.0f, 1.0f, 0.0f) else identityGap
+
     fun matchKeyDrawingConfiguration(keyboard: Keyboard?, params: KeyDrawParams, key: Key, layer: Int): KeyDrawingConfiguration? {
         if(keyboard == null) return KeyDrawingConfiguration(
             background = null,
@@ -141,7 +144,7 @@ class AdvancedThemeMatcher(
         if(foundBackground == null && layer != 0) return null
 
         val backgroundPadding = foundBackground?.padding ?: identityRect
-        val backgroundGap = foundBackground?.gap ?: identityGap
+        val backgroundGap = foundBackground?.gap ?: defaultGap
         val background = foundBackground?.background ?: key.selectBackground(drawableProvider)
         val textColor = foundBackground?.foregroundColor ?: key.selectTextColor(drawableProvider, params)
 

@@ -5,13 +5,28 @@ package org.futo.inputmethod.latin.utils
  * itself, the word the keyboard expects it to become, the start of a known word ("thum" for
  * thumb) or a one-letter slip from one.
  *
+ * [builtIn] is the list that ships with the app, [edits] the user's own entries (see
+ * [EmojiEdits]), which always win, and [learned] what was picked while typing (see
+ * [EmojiLearning]).
+ *
  * Kept free of Android so it can be unit tested.
  */
-class EmojiWords(private val words: Map<String, List<String>>) {
+class EmojiWords(
+    builtIn: Map<String, List<String>>,
+    private val edits: Map<String, List<String>> = emptyMap(),
+    private val learned: EmojiLearning = EmojiLearning(),
+) {
+    private val words: Map<String, List<String>> = if (edits.isEmpty()) {
+        builtIn
+    } else {
+        edits.filterValues { it.isNotEmpty() } + builtIn.filterKeys { it !in edits }
+    }
+
     /**
      * Emojis for [typed], best first. [predicted] is the word the keyboard would correct or
      * complete it to, [typedIsWord] whether [typed] is already a dictionary word, [fallback] a
-     * wider one-emoji-per-word table and [picks] how often each emoji has been chosen.
+     * wider one-emoji-per-word table, [fallbackWords] the words of it that may be matched while
+     * half typed or mistyped, and [picks] how often each emoji has been chosen.
      */
     fun suggest(
         typed: String,
@@ -20,45 +35,73 @@ class EmojiWords(private val words: Map<String, List<String>>) {
         fallback: (String) -> String? = { null },
         picks: (String) -> Int = { 0 },
         limit: Int = MAX,
+        fallbackWords: Collection<String> = emptyList(),
     ): List<String> {
         val word = typed.lowercase()
         val found = LinkedHashSet<String>()
 
-        // Emojis of one word, the ones picked before first.
-        fun add(group: List<String>?) {
-            group?.sortedByDescending(picks)?.let { found.addAll(it) }
+        // Emojis of one word: the user's own in their order, otherwise the ones picked for this
+        // word first, then the ones picked most anywhere.
+        fun add(key: String) {
+            val own = edits[key]
+            if (own != null) {
+                found.addAll(own)
+            } else {
+                found.addAll(learned.exact(key))
+                words[key]?.sortedByDescending(picks)?.let { found.addAll(it) }
+            }
         }
 
         // One- and two-letter words only when they are listed (ok, hi), never half typed.
-        add(words[word])
+        add(word)
+        // The user's own entry is the whole answer, also when it is "no emoji".
+        if (word in edits) return found.take(limit)
 
         if (word.length >= 3 && word !in FUNCTION_WORDS) {
             val guess = predicted?.lowercase()?.takeIf { it != word }
-            if (guess != null) add(words[guess])
+            val isShortWord = typedIsWord && word.length < 4
+
+            if (!isShortWord) found.addAll(learned.early(word, except = edits.keys))
+            if (guess != null) add(guess)
 
             // A short real word ("man") is taken as itself, not as the start of another.
-            if (found.isEmpty() && !(typedIsWord && word.length < 4)) {
+            if (found.isEmpty() && !isShortWord) {
                 words.keys
-                    .filter { it.startsWith(word) && word.length * 2 >= it.length }
+                    .filter { startsClearly(word, it) }
                     .sortedBy { it.length }
-                    .forEach { add(words[it]) }
+                    .forEach { add(it) }
             }
 
             if (found.isEmpty() && word.length >= 5 && !typedIsWord) {
-                words.keys
+                (words.keys + learned.words.keys.filter { it !in edits })
                     .filter { it.length >= 4 && it[0] == word[0] && oneSlip(word, it) }
-                    .forEach { add(words[it]) }
+                    .forEach { add(it) }
             }
 
             // "Usually for short texts like "it" we really mean the word, not the flag".
             fallback(word)?.let { found.add(it) }
-            if (found.isEmpty() && guess != null && guess.startsWith(word)) {
+            if (found.isEmpty() && guess != null && guess !in edits
+                && (guess.startsWith(word) || oneSlip(word, guess))) {
                 fallback(guess)?.let { found.add(it) }
+            }
+            // With no word predicted, the wider table may be half typed or mistyped too.
+            if (found.isEmpty() && guess == null && !typedIsWord && word.length >= 4) {
+                val meant = fallbackWords.filter { it !in edits && startsClearly(word, it) }
+                    .minByOrNull { it.length }
+                    ?: fallbackWords.firstOrNull {
+                        word.length >= 5 && it !in edits && it.length >= 4
+                            && it[0] == word[0] && oneSlip(word, it)
+                    }
+                meant?.let(fallback)?.let { found.add(it) }
             }
         }
 
         return found.take(limit)
     }
+
+    /** At least half of [word] is there. */
+    private fun startsClearly(typed: String, word: String) =
+        word.startsWith(typed) && typed.length * 2 >= word.length
 
     companion object {
         const val MAX = 3
@@ -89,14 +132,17 @@ class EmojiWords(private val words: Map<String, List<String>>) {
             }
         }
 
-        fun parse(text: String): EmojiWords {
+        fun parse(text: String): EmojiWords = EmojiWords(parseList(text))
+
+        /** The words of the built-in list with their emojis. */
+        fun parseList(text: String): Map<String, List<String>> {
             val words = LinkedHashMap<String, List<String>>()
             for (line in text.lineSequence()) {
                 val parts = line.trim().split(' ').filter { it.isNotEmpty() }
                 if (parts.size < 2 || parts[0].startsWith("#")) continue
                 for (word in parts[0].split('|')) words[word] = parts.drop(1)
             }
-            return EmojiWords(words)
+            return words
         }
     }
 }

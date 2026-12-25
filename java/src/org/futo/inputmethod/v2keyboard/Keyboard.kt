@@ -5,6 +5,7 @@ import kotlinx.serialization.builtins.serializer
 import org.futo.inputmethod.keyboard.internal.KeyboardLayoutKind
 import org.futo.inputmethod.keyboard.internal.KeyboardParams
 import org.futo.inputmethod.latin.settings.Settings
+import org.futo.inputmethod.latin.utils.HarfNumberKeys
 
 object RowKeyListSerializer : SpacedListSerializer<Key>(KeyPathSerializer)
 
@@ -129,6 +130,26 @@ val DefaultNumberRowClassic = Row(
         width = KeyWidth.Grow
     )
 )
+
+// Harf: same digits with the Harf long press choices (the digit itself first, no subscripts)
+private fun harfNumberRow(classic: Boolean) = (if(classic) DefaultNumberRowClassic else DefaultNumberRow).copy(
+    numbers = "1234567890".mapIndexed { i, c ->
+        val digit = BaseKey(
+            c.toString(),
+            moreKeys = HarfNumberKeys.extras.getValue(c.toString()),
+            attributes = KeyAttributes(moreKeyMode = MoreKeyMode.OnlyExplicit),
+            baseFirstInMoreKeys = true
+        )
+        CaseSelector(
+            normal = digit,
+            shiftedManually = BaseKey("!@#$%^&*()"[i].toString()),
+            shiftLocked = digit
+        )
+    }
+)
+
+private val HarfNumberRow = harfNumberRow(false)
+private val HarfNumberRowClassic = harfNumberRow(true)
 
 val DefaultBottomRow = Row(
     bottom = listOf(
@@ -306,7 +327,13 @@ data class Keyboard(
     val supportsSplit: Boolean = true,
 
     val subKeyboards: Map<KeyboardLayoutKind, SubKeyboard> = emptyMap(),
-    val imeHint: String? = null
+    val imeHint: String? = null,
+
+    /**
+     * Harf: (optional) use the Harf number long press choices in the number row, and drop the
+     * numbers from the letters' long press while the number row is shown.
+     */
+    val harfNumbers: Boolean = false
 
 
     //val element: KeyboardElement = KeyboardElement.Alphabet,
@@ -327,8 +354,8 @@ data class Keyboard(
     fun getEffectiveRows(numberRowMode: Int) = rows.toMutableList().apply {
         if(find { it.isNumberRow } == null) {
             add(0, when(numberRowMode) {
-                Settings.NUMBER_ROW_MODE_CLASSIC -> DefaultNumberRowClassic
-                else -> DefaultNumberRow
+                Settings.NUMBER_ROW_MODE_CLASSIC -> if(harfNumbers) HarfNumberRowClassic else DefaultNumberRowClassic
+                else -> if(harfNumbers) HarfNumberRow else DefaultNumberRow
             })
         }
 

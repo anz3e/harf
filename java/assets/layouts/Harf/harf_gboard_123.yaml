@@ -1,0 +1,48 @@
+name: Gboard-style numbers
+numberRowMode: AlwaysDisabled
+bottomRowWidthMode: Identical
+# Two function keys at 15% and three digits sharing the rest
+overrideWidths:
+  FunctionalKey: 0.15
+  Custom1: 0.23333333
+  Regular: 0.1
+rowHeightMode: FillHeight
+attributes: &digit
+  width: Custom1
+  showPopup: false
+  moreKeyMode: OnlyExplicit
+  useKeySpecShortcut: false
+  shiftable: false
+  style: Normal
+rows:
+  - letters:
+      - {type: base, spec: "+", moreKeys: ["(", "<"], attributes: &side {style: Functional, width: FunctionalKey, showPopup: false}}
+      - {type: base, spec: "1", baseFirstInMoreKeys: true, moreKeys: ["¹", "½", "⅓", "¼", "⅛"], attributes: *digit}
+      - {type: base, spec: "2", baseFirstInMoreKeys: true, moreKeys: ["²", "⅔", "⅖"], attributes: *digit}
+      - {type: base, spec: "3", baseFirstInMoreKeys: true, moreKeys: ["³", "¾", "⅗", "⅜"], attributes: *digit}
+      - {type: base, spec: "%|%", attributes: *side}
+    splittable: false
+  - letters:
+      - {type: base, spec: "-", moreKeys: [")", ">"], attributes: *side}
+      - {type: base, spec: "4", baseFirstInMoreKeys: true, moreKeys: ["⁴", "⅘"], attributes: *digit}
+      - {type: base, spec: "5", baseFirstInMoreKeys: true, moreKeys: ["⁵", "⅚", "⅝"], attributes: *digit}
+      - {type: base, spec: "6", baseFirstInMoreKeys: true, moreKeys: ["⁶"], attributes: *digit}
+      - {type: base, spec: "!icon/space_key_for_number_layout|!code/key_space", attributes: {style: Functional, width: FunctionalKey, showPopup: false, longPressEnabled: true}}
+    splittable: false
+  - letters:
+      - {type: base, spec: "*", moreKeys: ["/"], attributes: *side}
+      - {type: base, spec: "7", baseFirstInMoreKeys: true, moreKeys: ["⁷", "⅞"], attributes: *digit}
+      - {type: base, spec: "8", baseFirstInMoreKeys: true, moreKeys: ["⁸"], attributes: *digit}
+      - {type: base, spec: "9", baseFirstInMoreKeys: true, moreKeys: ["⁹"], attributes: *digit}
+      - {type: base, spec: "!icon/delete_key|!code/key_delete", attributes: {style: Functional, width: FunctionalKey, repeatableEnabled: true, showPopup: false}}
+    splittable: false
+  - bottom:
+      - {type: base, spec: "!text/keylabel_to_alpha|!code/key_switch_alpha_symbol", attributes: {style: Functional, width: FunctionalKey, showPopup: false, labelFlags: {autoXScale: true}}}
+      - {type: base, spec: ",", attributes: &narrow {style: Functional, width: Regular}}
+      - {type: base, spec: "!?#|!code/key_to_number_layout", attributes: {style: Functional, width: Grow, showPopup: false, labelFlags: {autoXScale: true}}}
+      - {type: base, spec: "0", baseFirstInMoreKeys: true, moreKeys: ["⁰", "°", "ⁿ"], attributes: *digit}
+      - {type: base, spec: "=", attributes: {style: Functional, width: Grow}}
+      - {type: base, spec: ".", attributes: *narrow}
+      - {type: enter, attributes: {width: FunctionalKey}}
+    attributes: {showPopup: false, moreKeyMode: OnlyExplicit, useKeySpecShortcut: false, shiftable: false}
+    splittable: false

@@ -53,7 +53,7 @@ rows:
       - {type: base, spec: "!icon/space_key|!code/key_space", attributes: {style: Spacebar, width: Custom1, showPopup: false, longPressEnabled: true}}
       - {type: base, spec: "*", attributes: *attrs}
       - {type: base, spec: ",", attributes: *attrs}
-      - {type: base, spec: "0", attributes: *attrs}
+      - {type: base, spec: "0", baseFirstInMoreKeys: true, moreKeys: ["⁰", "°", "ⁿ"], attributes: *attrs}
       - {type: base, spec: ".", attributes: *attrs}
       - {type: enter, attributes: {style: Functional, width: Custom1}}
     splittable: false

@@ -301,17 +301,17 @@
     <string name="settings_search_menu_title">Search</string>
     <string name="settings_search_enter_your_search">Enter a search term…</string>
     <string name="settings_search_no_options_found">No results found</string>
-    <string name="misc_settings_title">Miscellaneous</string>
+    <string name="misc_settings_title">Backup</string>
     <string name="setting_section_collapsed">Collapsed</string>
     <string name="setting_section_expanded">Expanded</string>
 
     <!-- When adding a new language -->
-    <string name="language_settings_title">Languages &amp; Models</string>
+    <string name="language_settings_title">Languages</string>
     <string name="language_settings_add_language_button">Add language</string>
-    <string name="language_settings_select_language">Select language to add</string>
+    <string name="language_settings_select_language">Add a language</string>
     <string name="language_settings_search">Search</string>
-    <string name="language_settings_select_layout">Select a layout to add</string>
-    <string name="language_settings_warning_language_has_no_dict">This language has no built-in dictionary. We recommend downloading and importing one to get autocorrect and word suggestions.</string>
+    <string name="language_settings_select_layout">Pick a layout</string>
+    <string name="language_settings_warning_language_has_no_dict">This language has no spelling words yet, so autocorrect and suggestions can\'t work. Tap “Spelling words” to add them.</string>
     <string name="language_settings_resource_none">(None)</string>
     <string name="language_settings_layouts_of_this_language">Keyboard Layouts</string>
     <string name="language_settings_add_layout_for_this_language">Add Keyboard Layout</string>
@@ -323,34 +323,34 @@
 
     <string name="language_settings_resource_imported_indicator">(Imported)</string>
     <string name="language_settings_resource_unsupported_indicator">(Unsupported)</string>
-    <string name="language_settings_resource_builtin_dictionary_name">Built-in Dictionary</string>
-    <string name="language_settings_resource_voice_input_selected">Would you like to revert the voice input model to default, or replace it with another file?</string>
-    <string name="language_settings_resource_voice_input_selected_no_default_warning">No built-in voice input model exists for this language, so if you remove it, voice input will stop working for this language until you import a different model!</string>
-    <string name="language_settings_resource_voice_input_selected_unset">You have not configured a custom voice input model for this language. You can explore downloads online, or import one from a file.</string>
+    <string name="language_settings_resource_builtin_dictionary_name">Built in</string>
+    <string name="language_settings_resource_voice_input_selected">Go back to the built-in voice file, or replace it with another one?</string>
+    <string name="language_settings_resource_voice_input_selected_no_default_warning">This language has no built-in voice file. If you remove this one, voice typing stops working for it until you add another.</string>
+    <string name="language_settings_resource_voice_input_selected_unset">You haven\'t added a voice typing file for this language. Get one online, or add one from this phone.</string>
     <string name="language_settings_resource_transformer_selected">Would you like to revert the transformer model to default, or replace it with another file?</string>
     <string name="language_settings_resource_transformer_selected_no_default_warning">No built-in transformer model exists for this language, so if you remove it, transformer-based predictions will stop working for this language until you import a different model!</string>
     <string name="language_settings_resource_transformer_selected_unset">You have not configured a custom transformer model for this language. You can explore downloads online, or import one from a file.</string>
-    <string name="language_settings_resource_dictionary_selected">Would you like to revert the dictionary to default, or replace it with another file?</string>
-    <string name="language_settings_resource_dictionary_selected_no_default_warning">No built-in dictionary exists for this language, so if you remove it, autocorrect and predictions will stop working for this language until you import a different dictionary!</string>
-    <string name="language_settings_resource_dictionary_selected_unset">You have not configured a custom dictionary for this language. You can explore downloads online, or import one from a file.</string>
+    <string name="language_settings_resource_dictionary_selected">Go back to the built-in spelling words, or replace them with another file?</string>
+    <string name="language_settings_resource_dictionary_selected_no_default_warning">This language has no built-in spelling words. If you remove this file, autocorrect and suggestions stop working for it until you add another.</string>
+    <string name="language_settings_resource_dictionary_selected_unset">You haven\'t added your own spelling words for this language. Get them online, or add a file from this phone.</string>
     <string name="language_settings_resource_replace_button">Replace</string>
-    <string name="language_settings_resource_import_file_button">Import</string>
-    <string name="language_settings_resource_revert_to_default_button">Revert to Default</string>
+    <string name="language_settings_resource_import_file_button">Add file</string>
+    <string name="language_settings_resource_revert_to_default_button">Use built-in</string>
     <string name="language_settings_resource_remove_button">Remove</string>
-    <string name="language_settings_resource_explore_online_button">Explore</string>
+    <string name="language_settings_resource_explore_online_button">Get online</string>
 
-    <string name="language_settings_remove_language_title">Delete %1$s?</string>
-    <string name="language_settings_remove_language_body">Remove %1$s, all of its associated layouts and custom resources?</string>
+    <string name="language_settings_remove_language_title">Remove %1$s?</string>
+    <string name="language_settings_remove_language_body">This removes %1$s and its layouts. You can add it again later; files you added for it stay on the phone.</string>
     <string name="language_settings_remove_language_remove_button">Remove</string>
     <string name="language_settings_remove_language_cancel_button">Cancel</string>
 
     <string name="language_settings_other_options">Other options</string>
-    <string name="language_settings_import_resource_from_file">Import resource file</string>
+    <string name="language_settings_import_resource_from_file">Add a file from this phone</string>
     <string name="language_settings_learn_typing_style">Learn from chat export</string>
     <string name="language_settings_learn_typing_style_subtitle">Train predictions offline from WhatsApp, Telegram, Discord, or text files</string>
-    <string name="language_settings_explore_voice_input_models_online">Explore voice input models</string>
-    <string name="language_settings_explore_dictionaries_online">Explore dictionaries</string>
-    <string name="language_settings_explore_transformers_online">Explore transformer models</string>
+    <string name="language_settings_explore_voice_input_models_online">Get voice typing files</string>
+    <string name="language_settings_explore_dictionaries_online">Get spelling words</string>
+    <string name="language_settings_explore_transformers_online">Get smart suggestions</string>
     <string name="language_settings_import_dictionary_or_model">Import dictionary or model</string>
 
     <!-- Reource importer -->
@@ -383,8 +383,8 @@
     <string name="settings_import_export_tags">backup, restore, save, load, export, import, transfer device</string>
 
     <!-- Keyboard actions -->
-    <string name="action_editor_title">Edit Actions</string>
-    <string name="action_editor_subtitle">Edit favorite actions, pinned actions, and the action key next to the spacebar</string>
+    <string name="action_editor_title">Choose toolbar buttons</string>
+    <string name="action_editor_subtitle">Pick your favorite and pinned buttons, and the button next to the spacebar</string>
     <string name="action_editor_edit_actions">Edit actions</string>
     <string name="action_editor_warning_no_actions">No actions are enabled</string>
     <string name="action_editor_error_more_than_one_action_key">Please assign only one action key. You cannot assign more than one action to the action key.</string>
@@ -392,14 +392,14 @@
     <string name="action_editor_add_next_action">Add next</string>
 
     <!-- Action settings -->
-    <string name="action_settings_title">Actions</string>
+    <string name="action_settings_title">Toolbar buttons</string>
     <string name="action_settings_quick_options_title">Quick Options</string>
-    <string name="action_settings_quick_option_enable_action_key">Enable action key</string>
-    <string name="action_settings_quick_option_enable_action_key_subtitle_no_assignment">Show a key to the left of spacebar to quickly access an action. Enabling this will place an emoji key, but it can be customized in “Edit Actions“</string>
-    <string name="action_settings_quick_option_enable_action_key_subtitle_with_assignment">Show a key to the left of spacebar to quickly access an action. Disabling this will move the currently assigned action: %s</string>
+    <string name="action_settings_quick_option_enable_action_key">Button next to the spacebar</string>
+    <string name="action_settings_quick_option_enable_action_key_subtitle_no_assignment">Show a button to the left of the spacebar. It starts as an emoji key. You can change it in “Choose toolbar buttons”</string>
+    <string name="action_settings_quick_option_enable_action_key_subtitle_with_assignment">Show a button to the left of the spacebar. Turning this off moves its current button: %s</string>
     <string name="action_settings_quick_option_language_switch_key">Language switch key</string>
-    <string name="action_settings_quick_option_language_switch_key_subtitle">Replace the emoji key with a language switch key. Go to “Edit Actions” to put something else.</string>
-    <string name="action_settings_action_settings">Action Settings</string>
+    <string name="action_settings_quick_option_language_switch_key_subtitle">Replace the emoji key with a language switch key. Go to “Choose toolbar buttons” to put something else.</string>
+    <string name="action_settings_action_settings">Button settings</string>
 
     <!-- Keyboard's size settings -->
     <string name="size_settings_title">Resize Keyboard</string>
@@ -482,15 +482,15 @@
     <string name="typing_settings_auto_space_mode_none2">Disabled (not recommended)</string>
 
     <!-- Misc keyboard settings -->
-    <string name="keyboard_settings_title">Keyboard</string>
+    <string name="keyboard_settings_title">Layout</string>
     <string name="keyboard_settings_show_number_row">Show Number Row</string>
     <string name="keyboard_settings_show_number_row_subtitle">When active, the number row is shown on top of the keyboard on supported layouts</string>
     <string name="keyboard_settings_show_arrow_row">Show Arrow Keys</string>
     <string name="keyboard_settings_show_arrow_row_subtitle">When active, the arrow keys row is shown on the bottom of the keyboard</string>
     <string name="keyboard_settings_extra_layouts">Additional Layouts</string>
     <string name="keyboard_settings_extra_layouts_subtitle">Configure additional layouts in the languages screen</string>
-    <string name="keyboard_settings_show_suggestion_row">Show action/suggestions bar</string>
-    <string name="keyboard_settings_show_suggestion_row_subtitle">Show the bar containing suggestions. Recommended to keep enabled</string>
+    <string name="keyboard_settings_show_suggestion_row">Show the suggestion strip</string>
+    <string name="keyboard_settings_show_suggestion_row_subtitle">The bar above the keys, with suggestions and toolbar buttons. Best kept on</string>
     <string name="keyboard_settings_inline_autofill">Inline autofill</string>
     <string name="keyboard_settings_inline_autofill_subtitle">Display password manager autofill and auto-reply suggestions (provided by app) in suggestion bar</string>
     <string name="keyboard_settings_period_key">Quick period key</string>
@@ -573,7 +573,7 @@
     <string name="swipe_settings_use_old_swipe_subtitle">The legacy algorithm is very inaccurate and not recommended. If you have to use this, please tell us why at keyboard@futo.org. This option will be removed in the future.</string>
 
     <!-- Voice input settings menu -->
-    <string name="voice_input_settings_title">Voice Input</string>
+    <string name="voice_input_settings_title">Voice typing</string>
     <string name="voice_input_settings_builtin_disabled_notice">Built-in voice input is disabled!</string>
 
     <string name="voice_input_settings_builtin_disabled_notice2">Using external engine: %s</string>
@@ -608,12 +608,12 @@
     <string name="voice_input_settings_autostop_vad_subtitle">Automatically stop when silence is detected. You may need to manually stop regardless if there\'s too much background noise.</string>
     <string name="voice_input_settings_animate_bubble">Animations</string>
     <string name="voice_input_settings_animate_bubble_subtitle">Display a bubble that reacts to speech</string>
-    <string name="voice_input_settings_change_models">Models</string>
-    <string name="voice_input_settings_change_models_subtitle">To change the models, visit Languages &amp; Models menu</string>
+    <string name="voice_input_settings_change_models">Voice typing files</string>
+    <string name="voice_input_settings_change_models_subtitle">Each language has its own voice file. Change it in Languages</string>
 
     <!-- Prediction menu -->
-    <string name="prediction_settings_title">Text Prediction</string>
-    <string name="prediction_settings_transformer">Transformer LM</string>
+    <string name="prediction_settings_title">Suggestions &amp; correction</string>
+    <string name="prediction_settings_transformer">Smart suggestions</string>
     <string name="prediction_settings_transformer_finetuning">Transformer fine-tuning</string>
     <string name="prediction_settings_transformer_finetuning_subtitle">May kill your battery if enabled! This feature is pending more work</string>
     <string name="prediction_settings_transformer_models">Transformer Models</string>
@@ -622,12 +622,12 @@
     <string name="prediction_settings_transformer_english_notice">These settings are experimental and only relevant for English. These settings have no effect for other languages.</string>
     <string name="prediction_settings_smart_keyhit_detection">Smart key-hit detection</string>
     <string name="prediction_settings_smart_keyhit_detection_subtitle">Uses dictionary to determine relevant next keys, and boosts their hit area. Boosting is avoided after a backspace</string>
-    <string name="prediction_settings_word_blacklist">Word Blacklist</string>
-    <string name="prediction_settings_word_blacklist_add">Add to blacklist</string>
-    <string name="prediction_settings_word_blacklist_none">There are no blacklisted words.</string>
-    <string name="prediction_settings_word_blacklist_edit_blacklisted_words_title">View and edit blacklisted words</string>
-    <string name="prediction_settings_word_blacklist_edit_blacklisted_words_subtitle">Click here to view the list of blacklisted suggestions, add or remove entries</string>
-    <string name="prediction_settings_word_blacklist_remove_word_from_blacklist">Remove word</string>
+    <string name="prediction_settings_word_blacklist">Blocked words</string>
+    <string name="prediction_settings_word_blacklist_add">Block a word</string>
+    <string name="prediction_settings_word_blacklist_none">There are no blocked words.</string>
+    <string name="prediction_settings_word_blacklist_edit_blacklisted_words_title">View and edit blocked words</string>
+    <string name="prediction_settings_word_blacklist_edit_blacklisted_words_subtitle">See the words harf never suggests, add or remove them</string>
+    <string name="prediction_settings_word_blacklist_remove_word_from_blacklist">Unblock word</string>
 
 
     <!-- Help & feedback menu -->

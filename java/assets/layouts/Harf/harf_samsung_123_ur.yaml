@@ -1,0 +1,44 @@
+name: Samsung-style numbers Urdu
+numberRowMode: AlwaysDisabled
+bottomRowWidthMode: Identical
+# Four equal columns, the first one of the bottom row shared by two keys
+overrideWidths:
+  Regular: 0.25
+  Custom1: 0.125
+rowHeightMode: FillHeight
+attributes: &attrs
+  width: Regular
+  showPopup: false
+  moreKeyMode: OnlyExplicit
+  useKeySpecShortcut: false
+  shiftable: false
+  style: Normal
+rows:
+  - letters:
+      - {type: base, spec: "1", baseFirstInMoreKeys: true, moreKeys: ["¹", "½", "⅓", "¼", "⅛"], attributes: *attrs}
+      - {type: base, spec: "2", baseFirstInMoreKeys: true, moreKeys: ["²", "⅔", "⅖"], attributes: *attrs}
+      - {type: base, spec: "3", baseFirstInMoreKeys: true, moreKeys: ["³", "¾", "⅗", "⅜"], attributes: *attrs}
+      - {type: base, spec: "!icon/delete_key|!code/key_delete", attributes: {style: Functional, width: Regular, repeatableEnabled: true, showPopup: false}}
+    splittable: false
+  - letters:
+      - {type: base, spec: "4", baseFirstInMoreKeys: true, moreKeys: ["⁴", "⅘"], attributes: *attrs}
+      - {type: base, spec: "5", baseFirstInMoreKeys: true, moreKeys: ["⁵", "⅚", "⅝"], attributes: *attrs}
+      - {type: base, spec: "6", baseFirstInMoreKeys: true, moreKeys: ["⁶"], attributes: *attrs}
+      - {type: enter, attributes: {style: Functional, width: Regular}}
+    splittable: false
+  - letters:
+      - {type: base, spec: "7", baseFirstInMoreKeys: true, moreKeys: ["⁷", "⅞"], attributes: *attrs}
+      - {type: base, spec: "8", baseFirstInMoreKeys: true, moreKeys: ["⁸"], attributes: *attrs}
+      - {type: base, spec: "9", baseFirstInMoreKeys: true, moreKeys: ["⁹"], attributes: *attrs}
+      # Tap for the full stop, hold for the others
+      - {type: base, spec: "\u06D4\u060C-/|\u06D4", hint: " ", moreKeys: ["\u060C", "-", "/", ":", "+", "*", "#", "(", ")"], attributes: {style: Functional, width: Regular, showPopup: false, labelFlags: {autoXScale: true}}}
+    splittable: false
+  - bottom:
+      - {type: base, spec: "!@#|!code/key_to_number_layout", attributes: {style: Functional, width: Custom1, showPopup: false, labelFlags: {autoXScale: true}}}
+      - {type: base, spec: "!text/keylabel_to_alpha|!code/key_switch_alpha_symbol", attributes: {style: Functional, width: Custom1, showPopup: false, labelFlags: {autoXScale: true}}}
+      - {type: base, spec: "0", baseFirstInMoreKeys: true, moreKeys: ["⁰", "°", "ⁿ"], attributes: *attrs}
+      - {type: base, spec: "!icon/space_key|!code/key_space", attributes: {style: Spacebar, width: Regular, showPopup: false, longPressEnabled: true}}
+      - type: action
+        attributes: {width: Regular}
+        fallbackKey: {type: base, spec: "!icon/action_emoji|!code/action_emoji", attributes: {style: Functional, width: Regular, showPopup: false}}
+    splittable: false

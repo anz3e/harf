@@ -1,7 +1,8 @@
 name: Harf Urdu
 languages: ur
 description: Pak Urdu phonetic layout with symbols and digits on long press and period flicks
-numberRowMode: AlwaysDisabled
+numberRowMode: UserConfigurable
+harfNumbers: true
 attributes: {shiftable: false}
 minimumFunctionalKeyWidth: 0.0
 rows:
@@ -72,7 +73,9 @@ rows:
     - {type: case, normal: ['م'], shiftedManually: ['؛']}
     - $delete
   - bottom:
-      - {type: base, spec: "123|!code/key_to_number_layout", attributes: {style: Functional, width: FunctionalKey, showPopup: false, labelFlags: {autoXScale: true}}}
+      - {type: base, spec: "123|!code/key_to_number_layout", attributes: {style: Functional, width: Regular, showPopup: false, labelFlags: {autoXScale: true}}}
+      # The action key: emoji unless the user picked another action (or none, then space grows)
+      - $action
       # U+060C "،" ARABIC COMMA
       - "\u060C"
       - $space
@@ -81,6 +84,7 @@ rows:
         primary:
           type: base
           spec: "\u06D4"
+          hint: "\u060C!\u061F"
           moreKeys: ["\u060C", "\u061F", "!", "-", "_", "/", "@", "#"]
         left: "!"
         right: "\u061F"

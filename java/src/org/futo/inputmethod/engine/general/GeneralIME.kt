@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.futo.inputmethod.accessibility.AccessibilityUtils
 import org.futo.inputmethod.annotations.UsedForTesting
 import org.futo.inputmethod.engine.ExpandableSuggestionBarConfiguration
 import org.futo.inputmethod.engine.GlobalIMEMessage
@@ -48,6 +49,7 @@ import org.futo.inputmethod.latin.uix.actions.throwIfDebug
 import org.futo.inputmethod.latin.uix.getSetting
 import org.futo.inputmethod.latin.uix.isDirectBootUnlocked
 import org.futo.inputmethod.latin.utils.AsyncResultHolder
+import org.futo.inputmethod.latin.utils.DateWords
 import org.futo.inputmethod.latin.xlm.LanguageModelFacilitator
 import org.futo.inputmethod.v2keyboard.KeyboardLayoutSetV2
 import java.util.concurrent.atomic.AtomicInteger
@@ -316,6 +318,7 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         helper.requestCursorUpdate()
 
         val cursorBefore = inputLogic.mConnection.mExpectedSelStart
+        val wasComposing = inputLogic.mWordComposer.isComposingWord
 
         val inputTransaction = when (event.eventType) {
             Event.EVENT_TYPE_INPUT_KEYPRESS,
@@ -408,6 +411,11 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
             }
 
             updateSuggestions(inputStyle)
+
+            if(inputStyle == SuggestedWords.INPUT_STYLE_TYPING
+                && wasComposing && !inputLogic.mWordComposer.isComposingWord) {
+                clearStripIfPredictionsAreLate()
+            }
         }
     }
 
@@ -437,6 +445,7 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         }
 
         val words = unfilteredWords?.let { suggestionBlacklist.filterBlacklistedSuggestions(it) }
+            ?.let { addDates(it) }
             ?: SuggestedWords.getEmptyInstance()
 
 
@@ -453,7 +462,14 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
             )
         }
 
-        showSuggestionStrip(words)
+        synchronized(stripLock) {
+            // The word may have been committed, or the strip pinned, while this was computed.
+            if(sequenceNumber < sequenceId.get() && inputStyle != SuggestedWords.INPUT_STYLE_TAIL_BATCH) {
+                return
+            }
+            shownSequenceId = sequenceNumber
+            showSuggestionStrip(words)
+        }
         when(inputStyle) {
             SuggestedWords.INPUT_STYLE_TAIL_BATCH -> {
                 val updateBatch = {
@@ -480,6 +496,102 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
             }
         }
     }
+
+    /** Guards [shownSequenceId] and what the strip shows, as results come from another thread. */
+    private val stripLock = Any()
+    private var shownSequenceId = 0
+
+    /** Makes sure that no suggestions requested before now show up anymore. */
+    private fun discardPendingSuggestions() {
+        updateSuggestionJob?.cancel()
+        markSequenceCompleted(sequenceId.incrementAndGet())
+    }
+
+    /** Never goes back, so an older computation ending late can't undo a newer one. */
+    private fun markSequenceCompleted(seqId: Int) {
+        while(true) {
+            val current = sequenceIdCompleted.get()
+            if(current >= seqId || sequenceIdCompleted.compareAndSet(current, seqId)) return
+        }
+    }
+
+    /** Leaves the strip as it is until the next edit, e.g. to tap one more emoji. */
+    fun keepSuggestionStrip() {
+        synchronized(stripLock) { discardPendingSuggestions() }
+        // Space no longer autocorrects anything, so TalkBack shouldn't announce it.
+        AccessibilityUtils.getInstance().setAutoCorrection(SuggestedWords.getEmptyInstance())
+    }
+
+    private var lateStripJob: Job? = null
+
+    /**
+     * Next-word predictions normally replace the finished word's suggestions right away. When
+     * they take long, don't leave those up: it looks like the space didn't register, and tapping
+     * one would add the word a second time.
+     */
+    private fun clearStripIfPredictionsAreLate() {
+        val seqId = sequenceId.get()
+        lateStripJob?.cancel()
+        lateStripJob = helper.lifecycleScope.launch {
+            delay(LATE_PREDICTIONS_MS)
+            synchronized(stripLock) {
+                if(sequenceId.get() == seqId && shownSequenceId < seqId
+                    && sequenceIdCompleted.get() < seqId) {
+                    setNeutralSuggestionStrip()
+                }
+            }
+        }
+    }
+
+    private fun appendedSuggestion(text: String, kind: Int, index: Int = 0) = SuggestedWordInfo(
+        text, "", 0, kind, null,
+        SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE,
+        index, null
+    )
+
+    /** Shows the answer to a sum that ends in "=" before the cursor. False if there is none. */
+    private fun showQuickMathResult(): Boolean {
+        val result = inputLogic.getQuickMathResult(settings.current) ?: return false
+        synchronized(stripLock) {
+            discardPendingSuggestions()
+            showSuggestionStrip(SuggestedWords(
+                arrayListOf(appendedSuggestion(result, SuggestedWordInfo.KIND_MATH_RESULT)),
+                null, null, false, false, false,
+                SuggestedWords.INPUT_STYLE_NONE, SuggestedWords.NOT_A_SEQUENCE_NUMBER
+            ))
+        }
+        return true
+    }
+
+    /** Adds dates after the suggestions for a day word, such as "aaj" or "tomorrow". */
+    private fun addDates(words: SuggestedWords): SuggestedWords {
+        if(words.isEmpty || words.isPrediction
+            || words.mInputStyle == SuggestedWords.INPUT_STYLE_UPDATE_BATCH
+            || words.mSuggestedWordInfoList.any { it.isKindOf(SuggestedWordInfo.KIND_DATE) }
+        ) return words
+
+        val word = words.mTypedWordInfo?.mWord ?: return words
+        val dates = DateWords.matches(word, settings.current.mLocale.language)
+        if(dates.isEmpty()) return words
+
+        return SuggestedWords(
+            ArrayList(words.mSuggestedWordInfoList + dates.map {
+                appendedSuggestion(it.text, SuggestedWordInfo.KIND_DATE, it.dayOffset)
+            }),
+            words.mRawSuggestions,
+            words.mTypedWordInfo,
+            words.mTypedWordValid,
+            false, // a day word is what was meant, don't correct it into another
+            words.mIsObsoleteSuggestions,
+            words.mInputStyle,
+            words.mSequenceNumber,
+            words.mHighlightedCandidate
+        )
+    }
+
+    /** The word being typed, which a tapped emoji is about to replace. */
+    fun getComposingWord(): String? =
+        inputLogic.mWordComposer.typedWord.takeIf { inputLogic.mWordComposer.isComposingWord && it.isNotEmpty() }
 
     var updateSuggestionJob: Job? = null
     var lmUpdateJob: Job? = null
@@ -562,11 +674,15 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
 
         if(!isSwipe) {
             if (!settings.current.needsToLookupSuggestions()) {
+                discardPendingSuggestions()
                 setNeutralSuggestionStrip()
                 return
             }
 
+            if (showQuickMathResult()) return
+
             if (!inputLogic.mWordComposer.isComposingWord && !settings.current.mBigramPredictionEnabled) {
+                discardPendingSuggestions()
                 setNeutralSuggestionStrip()
                 return
             }
@@ -598,7 +714,7 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
 
                     if(BuildConfig.DEBUG) Log.d(TAG, "Time taken for suggestions update = ${t1-t0} ms (avg $timeTakenToUpdate ms)")
 
-                    sequenceIdCompleted.set(seqId)
+                    markSequenceCompleted(seqId)
                 }
             }
         }
@@ -614,7 +730,7 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
             val newJob = helper.lifecycleScope.launch(NonCancellable + dictionaryScope) {
                 if(sequenceIdCompleted.get() < seqId) {
                     updateSuggestionsDictionaryInternal(SuggestedWords.INPUT_STYLE_TYPING, seqId)
-                    sequenceIdCompleted.set(seqId)
+                    markSequenceCompleted(seqId)
                 }
             }
 
@@ -842,5 +958,7 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
     companion object {
         @OptIn(ExperimentalCoroutinesApi::class)
         val dictionaryScope = Dispatchers.Default.limitedParallelism(1)
+
+        private const val LATE_PREDICTIONS_MS = 250L
     }
 }

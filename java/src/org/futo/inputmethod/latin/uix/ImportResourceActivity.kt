@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Resources
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.util.Log
 import android.view.inputmethod.InputMethodSubtype
 import androidx.activity.ComponentActivity
@@ -753,12 +754,12 @@ class ImportResourceActivity : ComponentActivity() {
                         fileKind.kind.preferenceKeyFor(locale),
                         outputFileName
                     )
-                    fileKind.name?.let {
-                        applicationContext.setSetting(
-                            fileKind.kind.namePreferenceKeyFor(locale),
-                            it
-                        )
-                    }
+                    // Voice files don't carry a name, so keep the name of the picked file. Always
+                    // written, so that a replaced file doesn't keep the old one's name.
+                    applicationContext.setSetting(
+                        fileKind.kind.namePreferenceKeyFor(locale),
+                        fileKind.name ?: pickedFileName() ?: ""
+                    )
                 }
             }
             GlobalIMEMessage.tryEmit(IMEMessage.ReloadResources)
@@ -901,6 +902,14 @@ class ImportResourceActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun pickedFileName(): String? = try {
+        contentResolver.query(
+            uri!!, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+        )?.use { if(it.moveToFirst()) it.getString(0) else null }?.substringBeforeLast('.')
+    } catch(e: Exception) {
+        null
     }
 
     private fun getInputStream(): InputStream? = try {

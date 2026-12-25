@@ -47,7 +47,8 @@ public class ContactsDictionaryUtils {
      */
     public static boolean useFirstLastBigramsForLocale(final Locale locale) {
         // TODO: Add firstname/lastname bigram rules for other languages.
-        if (locale != null && locale.getLanguage().equals(Locale.ENGLISH.getLanguage())) {
+        if (locale != null && (locale.getLanguage().equals(Locale.ENGLISH.getLanguage())
+                || locale.getLanguage().equals("ur"))) {
             return true;
         }
         return false;

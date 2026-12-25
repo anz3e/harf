@@ -115,6 +115,10 @@ fun userSettingDecorationOnly(
     appearsInSearch = false
 )
 
+fun userSettingSection(@StringRes title: Int): UserSetting = userSettingDecorationOnly {
+    SectionTitle(stringResource(title))
+}
+
 @Composable
 fun UserSettingsMenu.render(showBack: Boolean = true, showTitle: Boolean = true) {
     val navController = LocalNavController.current

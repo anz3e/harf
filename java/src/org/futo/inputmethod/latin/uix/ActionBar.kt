@@ -18,6 +18,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -64,6 +65,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -128,7 +130,9 @@ import org.futo.inputmethod.latin.DisplayTop4Setting
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.SuggestedWords
 import org.futo.inputmethod.latin.SuggestedWords.SuggestedWordInfo
+import org.futo.inputmethod.latin.SuggestedWords.SuggestedWordInfo.KIND_DATE
 import org.futo.inputmethod.latin.SuggestedWords.SuggestedWordInfo.KIND_EMOJI_SUGGESTION
+import org.futo.inputmethod.latin.SuggestedWords.SuggestedWordInfo.KIND_MATH_RESULT
 import org.futo.inputmethod.latin.SuggestedWords.SuggestedWordInfo.KIND_TYPED
 import org.futo.inputmethod.latin.SuggestionBlacklist
 import org.futo.inputmethod.latin.common.Constants
@@ -339,7 +343,7 @@ fun TextStyle.withCustomFont(orDefault: FontFamily? = null): TextStyle {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, forcePrimary: Boolean, isEmoji: Boolean) {
+fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, forcePrimary: Boolean, isEmoji: Boolean, animate: Boolean = false, fadeInFirst: Boolean = false) {
     val wordInfo = words.getInfoOrNull(idx)
     val isVerbatim = wordInfo?.kind == KIND_TYPED
     val word = wordInfo?.mWord
@@ -407,13 +411,47 @@ fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean,
                     .align(Center)
                     .padding(2.dp)
                     .testTag("SuggestionItemText")
-                if(isVerbatim) {
-                    AutoFitText('"' + word + '"', style = textStyle.copy(fontStyle = FontStyle.Italic), modifier = modifier)
-                } else {
-                    AutoFitText(word, style = textStyle, modifier = modifier)
-                }
+                // One call for every kind of word, so the slot remembers the word it animates from.
+                StripAnimatedText(
+                    text = if(isVerbatim) '"' + word + '"' else word,
+                    enabled = animate,
+                    style = if(isVerbatim) textStyle.copy(fontStyle = FontStyle.Italic) else textStyle,
+                    modifier = modifier,
+                    fadeInFirst = fadeInFirst
+                )
             }
         }
+    }
+}
+
+/** A date to add after a day word, with the day it is for on top. */
+@Composable
+private fun RowScope.DateSuggestionItem(date: SuggestedWordInfo, onClick: () -> Unit) {
+    val color = LocalKeyboardScheme.current.onSurfaceVariant
+    Column(
+        Modifier
+            .weight(1.0f)
+            .fillMaxHeight()
+            .clickable(onClick = onClick)
+            .padding(2.dp)
+            .testTag("SuggestionItem")
+    ) {
+        AutoFitText(
+            stringResource(when(date.mCandidateIndex) {
+                0 -> R.string.harf_strip_today
+                1 -> R.string.harf_strip_tomorrow
+                else -> R.string.harf_strip_yesterday
+            }),
+            style = suggestionStyleAlternative.copy(
+                color = color, fontSize = 10.sp, lineHeight = 12.sp),
+            modifier = Modifier.weight(2.0f)
+        )
+        AutoFitText(
+            date.mWord,
+            style = suggestionStyleAlternative.copy(
+                color = color, fontSize = 13.sp, lineHeight = 16.sp),
+            modifier = Modifier.weight(3.0f).testTag("SuggestionItemText")
+        )
     }
 }
 
@@ -450,8 +488,18 @@ data class SuggestionLayout(
     /** The primary tail batch element, if present it should be highlighted */
     val swipePrimaryElement: SuggestedWordInfo?,
 
-    val presentableSuggestions: List<SuggestedWordInfo>
-)
+    val presentableSuggestions: List<SuggestedWordInfo>,
+
+    /** Dates to add after the typed day word: one, or tomorrow and yesterday */
+    val dateMatches: List<SuggestedWordInfo> = emptyList(),
+
+    /** The answer to a sum, shown on its own */
+    val mathResult: SuggestedWordInfo? = null
+) {
+    val isEmpty: Boolean
+        get() = presentableSuggestions.isEmpty() && emojiMatches.isEmpty()
+            && dateMatches.isEmpty() && mathResult == null
+}
 
 fun SuggestedWords.getInfoOrNull(idx: Int): SuggestedWordInfo? = try {
     getInfo(idx)
@@ -483,8 +531,11 @@ fun makeSuggestionLayout(words: SuggestedWords, blacklist: SuggestionBlacklist?,
         it.kind == KIND_EMOJI_SUGGESTION
     }
 
+    val dateMatches = words.mSuggestedWordInfoList.filter { it.kind == KIND_DATE }
+    val mathResult = words.mSuggestedWordInfoList.firstOrNull { it.kind == KIND_MATH_RESULT }
+
     val sortedMatches = words.mSuggestedWordInfoList.filter {
-        it != typedWord && it.kind != KIND_TYPED && it != autocorrectMatch && !emojiMatches.contains(it)
+        it.kind != KIND_DATE && it.kind != KIND_MATH_RESULT && it != typedWord && it.kind != KIND_TYPED && it != autocorrectMatch && !emojiMatches.contains(it)
             // Do not include the verbatim word when autocorrecting to avoid such duplicate word situation:
             // [ hid | **his** | "hid" ]
             && (isGestureBatch || autocorrectMatch == null || typedWord == null || it.mWord != typedWord.mWord)
@@ -518,7 +569,9 @@ fun makeSuggestionLayout(words: SuggestedWords, blacklist: SuggestionBlacklist?,
         areSuggestionsClueless = areSuggestionsClueless,
         isGestureBatch = isGestureBatch,
         presentableSuggestions = presentableSuggestions,
-        swipePrimaryElement = swipePrimaryElement
+        swipePrimaryElement = swipePrimaryElement,
+        dateMatches = dateMatches,
+        mathResult = mathResult
     )
 }
 
@@ -537,65 +590,107 @@ fun RowScope.SuggestionItems(
         swipeTailRemovePrimarySuggestion = useDataStoreValue(DisplayTop4Setting)
     )
 
+    val animate = useDataStoreValue(HARF_STRIP_ANIMATION)
+    // Slots that fill up later fade in. The first ones already slide in with the strip.
+    val stripShown = remember { booleanArrayOf(false) }
+    SideEffect { stripShown[0] = true }
+
     val suggestionItem = @Composable { suggestion: SuggestedWordInfo? ->
-        if(suggestion != null) {
+        if(suggestion != null && suggestion.kind == KIND_DATE) {
+            DateSuggestionItem(suggestion) { onClick(words.indexOf(suggestion)) }
+        } else if(suggestion != null) {
             val idx = words.indexOf(suggestion)
             SuggestionItem(
                 words,
                 idx,
                 isPrimary = idx == SuggestedWords.INDEX_OF_AUTO_CORRECTION,
-                forcePrimary = suggestion == layout.swipePrimaryElement,
+                forcePrimary = suggestion == layout.swipePrimaryElement || suggestion == layout.mathResult,
                 onClick = { onClick(idx) },
-                onLongClick = { onLongClick(idx) },
-                isEmoji = false
+                // There is no word to forget in the answer to a sum.
+                onLongClick = { if(suggestion != layout.mathResult) onLongClick(idx) },
+                isEmoji = false,
+                animate = animate,
+                fadeInFirst = stripShown[0]
             )
         } else {
             Spacer(Modifier.weight(1.0f))
         }
     }
 
+    var single = false
+    var showEmojis = false
+    var left: SuggestedWordInfo? = null
+    var middle: SuggestedWordInfo? = null
+    var right: SuggestedWordInfo? = null
     when {
+        layout.mathResult != null -> {
+            single = true
+            middle = layout.mathResult
+        }
+
+        layout.dateMatches.isNotEmpty() -> {
+            val first = layout.dateMatches.first()
+            val second = layout.dateMatches.getOrNull(1)
+            // Yesterday left of tomorrow. One date leaves the right-hand box to emojis.
+            left = second ?: first
+            middle = layout.sortedMatches.getOrNull(0) ?: layout.verbatimWord
+            when {
+                second != null -> right = first
+                layout.emojiMatches.isNotEmpty() -> showEmojis = true
+                else -> right = layout.sortedMatches.getOrNull(1)
+            }
+        }
+
         layout.isGestureBatch ||
-                (layout.emojiMatches.isEmpty() && layout.presentableSuggestions.size <= 1) ->
-            suggestionItem(layout.presentableSuggestions.firstOrNull())
+                (layout.emojiMatches.isEmpty() && layout.presentableSuggestions.size <= 1) -> {
+            single = true
+            middle = layout.presentableSuggestions.firstOrNull()
+        }
 
         // Emojis take the right-hand box, up to three of them, each tappable on its own.
         layout.emojiMatches.isNotEmpty() -> {
+            showEmojis = true
             val autocorrect = layout.autocorrectMatch
-            val middle = autocorrect ?: layout.sortedMatches.getOrNull(0) ?: layout.verbatimWord
-            val left = if (autocorrect != null) {
+            middle = autocorrect ?: layout.sortedMatches.getOrNull(0) ?: layout.verbatimWord
+            left = if (autocorrect != null) {
                 layout.verbatimWord?.takeIf { it.mWord != autocorrect.mWord }
                     ?: layout.sortedMatches.getOrNull(0)
             } else {
                 layout.sortedMatches.getOrNull(1)
                     ?: layout.verbatimWord?.takeIf { it !== middle }
             }
-            suggestionItem(left)
-            SuggestionSeparator()
-            suggestionItem(middle)
-            SuggestionSeparator()
-            EmojiSuggestionBox(layout.emojiMatches, onEmojiClick, onEmojiLongClick)
         }
 
         layout.autocorrectMatch != null -> {
-            suggestionItem(layout.sortedMatches.getOrNull(0))
-            SuggestionSeparator()
-            suggestionItem(layout.autocorrectMatch)
-            SuggestionSeparator()
-
-            if(layout.verbatimWord != null && layout.verbatimWord.mWord != layout.autocorrectMatch.mWord) {
-                suggestionItem(layout.verbatimWord)
+            left = layout.sortedMatches.getOrNull(0)
+            middle = layout.autocorrectMatch
+            right = if(layout.verbatimWord != null && layout.verbatimWord.mWord != layout.autocorrectMatch.mWord) {
+                layout.verbatimWord
             } else {
-                suggestionItem(layout.sortedMatches.getOrNull(1))
+                layout.sortedMatches.getOrNull(1)
             }
         }
 
         else -> {
-            suggestionItem(layout.sortedMatches.getOrNull(1))
-            SuggestionSeparator()
-            suggestionItem(layout.sortedMatches.getOrNull(0))
-            SuggestionSeparator()
-            suggestionItem(layout.sortedMatches.getOrNull(2))
+            left = layout.sortedMatches.getOrNull(1)
+            middle = layout.sortedMatches.getOrNull(0)
+            right = layout.sortedMatches.getOrNull(2)
+        }
+    }
+
+    // Each slot is called from one place only, whatever it shows. That is how Compose knows it is
+    // the same slot, and StripAnimatedText needs that to move letters from the old word to the new.
+    if(!single) {
+        suggestionItem(left)
+        SuggestionSeparator()
+    }
+    suggestionItem(middle)
+    if(!single) {
+        SuggestionSeparator()
+        if(showEmojis) {
+            EmojiSuggestionBox(layout.emojiMatches, onEmojiClick, onEmojiLongClick, animate)
+        } else {
+            suggestionItem(right)
         }
     }
 }
@@ -606,6 +701,7 @@ fun RowScope.EmojiSuggestionBox(
     emojis: List<SuggestedWordInfo>,
     onClick: (SuggestedWordInfo) -> Unit,
     onLongClick: (SuggestedWordInfo) -> Unit,
+    animate: Boolean = false,
 ) {
     val compatTypeface = LocalCompatEmojiTypeface.current
     val compatFamily = LocalCompatEmojiFamily.current
@@ -624,8 +720,9 @@ fun RowScope.EmojiSuggestionBox(
                     )
                     .testTag("SuggestionItem"),
             ) {
-                AutoFitText(
+                StripAnimatedText(
                     info.mWord,
+                    enabled = animate,
                     style = suggestionStylePrimary
                         .copy(color = LocalKeyboardScheme.current.onSurface)
                         .withCustomFont(family),
@@ -958,8 +1055,7 @@ fun ActionBar(
             else layout.copy(emojiMatches = emojiSuggestions)
         }
     }
-    val hasVisibleSuggestions = suggestionLayout != null &&
-        (suggestionLayout.presentableSuggestions.isNotEmpty() || suggestionLayout.emojiMatches.isNotEmpty())
+    val hasVisibleSuggestions = suggestionLayout != null && !suggestionLayout.isEmpty
     var emptySuggestionsSettled by remember(editorSession) {
         mutableStateOf(!hasVisibleSuggestions)
     }

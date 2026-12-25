@@ -9,6 +9,11 @@ name: Release APK
 #   HARF_KEY_ALIAS         the key alias inside the keystore
 #   HARF_KEY_PASSWORD      the key password
 # The keystore only ever exists on the runner for the length of the job. See FORK.md section 4.
+#
+# With `draft` ticked the release is a draft: only people who can push to the repo see it, and no
+# tag exists until someone presses Publish. Running it again for the same tag replaces the draft's
+# APK, notes and target commit. Publishing creates the tag, which starts this workflow once more;
+# the check job sees that the release is already there and stops before building.
 
 on:
   push:
@@ -25,6 +30,10 @@ on:
         description: 'Mark as a pre-release'
         type: boolean
         default: false
+      draft:
+        description: 'Create the release as a draft (not public until someone publishes it)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -34,12 +43,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.existing.outputs.build }}
+    steps:
+      - name: Look for an existing release with this tag
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          DRAFT_INPUT: ${{ github.event.inputs.draft }}
+        run: |
+          set -o pipefail
+          # The release list includes drafts, which have no tag of their own yet.
+          state="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            | jq -rs --arg tag "$TAG" 'add // [] | map(select(.tag_name == $tag))
+                | if length == 0 then "none" elif any(.draft | not) then "published" else "draft" end')"
+          echo "Existing release for $TAG: $state"
+          build=true
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$state" != "none" ]; then
+            echo "::notice::$TAG already has a $state release, nothing to build."
+            build=false
+          elif [ "$state" = "published" ]; then
+            echo "::error::$TAG is already published. Pick a new tag."
+            exit 1
+          elif [ "$state" = "draft" ] && [ "$DRAFT_INPUT" != "true" ]; then
+            echo "::error::$TAG has a draft release. Publish or delete that draft, or run with draft ticked to replace its APK."
+            exit 1
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   release:
+    needs: check
+    if: needs.check.outputs.build == 'true'
     runs-on: ubuntu-latest
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
       VERSION_CODE_OVERRIDE: ${{ github.event.inputs.version_code }}
       PRERELEASE_INPUT: ${{ github.event.inputs.prerelease }}
+      DRAFT_INPUT: ${{ github.event.inputs.draft }}
     steps:
       - name: Check signing secrets are set
         env:
@@ -108,6 +152,14 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
             "ndk;28.2.13676358" "cmake;3.22.1" "platforms;android-35" > /dev/null
 
+      - name: Fetch the language detector
+        run: |
+          if [ -f tools/fetch-lang-detector.sh ]; then
+            bash tools/fetch-lang-detector.sh
+          else
+            echo "No tools/fetch-lang-detector.sh in this version, skipping."
+          fi
+
       - name: Write signing config
         env:
           KS: ${{ secrets.HARF_KEYSTORE_BASE64 }}
@@ -169,10 +221,20 @@ jobs:
             echo "Swipe typing is powered by FUTO Swipe."
           } >> notes.md
 
-      - name: Publish GitHub release
+      - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          files=("${{ steps.apk.outputs.file }}" "${{ steps.apk.outputs.file }}.sha256")
           args=(--title "Harf ${{ steps.version.outputs.ver }}" --notes-file notes.md --target "$GITHUB_SHA")
           [ "${{ steps.version.outputs.pre }}" = "true" ] && args+=(--prerelease)
-          gh release create "$TAG" "${{ steps.apk.outputs.file }}" "${{ steps.apk.outputs.file }}.sha256" "${args[@]}"
+          if [ "$DRAFT_INPUT" = "true" ]; then
+            args+=(--draft)
+            # A second `gh release create --draft` would add a second draft with the same tag.
+            if gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null | grep -qx true; then
+              gh release edit "$TAG" "${args[@]}"
+              gh release upload "$TAG" "${files[@]}" --clobber
+              exit 0
+            fi
+          fi
+          gh release create "$TAG" "${files[@]}" "${args[@]}"

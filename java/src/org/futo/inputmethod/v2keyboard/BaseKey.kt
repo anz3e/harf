@@ -8,9 +8,11 @@ import org.futo.inputmethod.keyboard.KeyboardId
 import org.futo.inputmethod.keyboard.internal.KeySpecParser
 import org.futo.inputmethod.keyboard.internal.KeyboardParams
 import org.futo.inputmethod.keyboard.internal.MoreKeySpec
+import org.futo.inputmethod.keyboard.internal.isAlphabet
 import org.futo.inputmethod.latin.common.Constants
 import org.futo.inputmethod.latin.common.StringUtils
 import org.futo.inputmethod.latin.settings.LongPressKeySettings
+import org.futo.inputmethod.latin.utils.HarfNumberKeys
 
 /**
  * Width tokens for keys. Rather than explicitly specifying a width in percentage as is common in
@@ -91,6 +93,7 @@ enum class MoreKeyMode(
     val autoNumFromCoord: Boolean,
     val autoSymFromCoord: Boolean,
     val autoFromLanguageKey: Boolean,
+    val autoActionFromCoord: Boolean = autoSymFromCoord,
 ) {
     /**
      * Automatically insert morekeys from keyspec shortcuts, as well as numbers, symbols and actions
@@ -104,9 +107,19 @@ enum class MoreKeyMode(
     OnlyFromLetter(true, false, false, true),
 
     /**
+     * Harf: for layouts that spell out their own numbers and symbols. Inserts language accents and
+     * quick actions, and top row symbols while the number row is shown, but no other symbols.
+     * These count towards KeyCoordinate.
+     */
+    LettersAndActions(true, false, false, true, autoActionFromCoord = true),
+
+    /**
      * Do not automatically insert any morekeys.
      */
-    OnlyExplicit(false, false, false, false),
+    OnlyExplicit(false, false, false, false);
+
+    val countsToKeyCoordinate: Boolean
+        get() = (autoNumFromCoord && autoSymFromCoord) || autoActionFromCoord
 }
 
 private fun Int.and(other: Boolean): Int {
@@ -352,13 +365,19 @@ data class BaseKey(
     /**
      * Letter to use for swipe
      */
-    val swipeLetter: String? = null
+    val swipeLetter: String? = null,
+
+    /**
+     * Harf: put this key itself first in its moreKeys, so holding it and letting go still types the
+     * key. Used for digits: 1, ¹, ½, ...
+     */
+    val baseFirstInMoreKeys: Boolean = false
 ) : AbstractKey {
     override fun countsToKeyCoordinate(params: KeyboardParams, row: Row, keyboard: Keyboard): Boolean {
         val attributes = attributes.getEffectiveAttributes(row, keyboard)
         val moreKeyMode = attributes.moreKeyMode!!
 
-        return moreKeyMode.autoNumFromCoord && moreKeyMode.autoSymFromCoord
+        return moreKeyMode.countsToKeyCoordinate
     }
 
     fun computeDataWithExtraAttrs(params: KeyboardParams, row: Row, keyboard: Keyboard, coordinate: KeyCoordinate, extraAttrs: List<KeyAttributes>): ComputedKeyData {
@@ -397,9 +416,20 @@ data class BaseKey(
         val moreKeyMode = attributes.moreKeyMode!!
         var moreKeysBuilder = MoreKeysBuilder(code = code, mode = moreKeyMode, coordinate = coordinate, row = row, keyboard = keyboard, params = params)
 
+        // Harf: the number row already shows the digits, so the letters below it don't repeat them
+        val layoutMoreKeys = if(keyboard.harfNumbers
+            && row.isLetterRow
+            && params.mId.mElement.kind.isAlphabet
+            && keyboard.numberRowMode.isActive(params.mId.mNumberRow)
+        ) {
+            HarfNumberKeys.withoutNumbers(moreKeys)
+        } else {
+            moreKeys
+        }
+
         // 1. Add layout-defined moreKeys
         moreKeysBuilder =
-            moreKeysBuilder.insertMoreKeys(LongPressKeySettings.joinMoreKeys(moreKeys))
+            moreKeysBuilder.insertMoreKeys(LongPressKeySettings.joinMoreKeys(layoutMoreKeys))
 
         // 2. Add moreKeys from keyspec
         if (moreKeyMode.autoFromKeyspec) {
@@ -419,7 +449,7 @@ data class BaseKey(
         }
 
         var moreKeys = moreKeysBuilder.build(shifted)
-        if(attributes.fastMoreKeys == true && moreKeys.specs.isNotEmpty()) {
+        if((attributes.fastMoreKeys == true || baseFirstInMoreKeys) && moreKeys.specs.isNotEmpty()) {
             moreKeys = moreKeys.copy(
                 specs = moreKeys.specs.toMutableList().apply {
                     add(0, MoreKeySpec(expandedSpec ?: spec, false, params.mId.locale, false))
@@ -448,7 +478,7 @@ data class BaseKey(
             longPressEnabled = (attributes.longPressEnabled ?: false) || moreKeys.specs.isNotEmpty(),
             repeatable = attributes.repeatableEnabled ?: false,
             moreKeyFlags = moreKeys.flags,
-            countsToKeyCoordinate = moreKeyMode.autoNumFromCoord && moreKeyMode.autoSymFromCoord,
+            countsToKeyCoordinate = moreKeyMode.countsToKeyCoordinate,
             hint = hint ?: "",
             labelFlags = attributes.labelFlags?.getValue() ?: 0,
             fastLongPress = attributes.fastMoreKeys == true,
@@ -670,7 +700,7 @@ class GapKey(val attributes: KeyAttributes = KeyAttributes()) : AbstractKey {
             longPressEnabled = false,
             repeatable = false,
             moreKeyFlags = 0,
-            countsToKeyCoordinate = moreKeyMode.autoNumFromCoord && moreKeyMode.autoSymFromCoord,
+            countsToKeyCoordinate = moreKeyMode.countsToKeyCoordinate,
             hint = "",
             labelFlags = 0,
             rowSpan = 1

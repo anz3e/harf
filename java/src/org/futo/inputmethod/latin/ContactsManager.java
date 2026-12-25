@@ -44,9 +44,10 @@ public class ContactsManager {
     private static final String TAG = "ContactsManager";
 
     /**
-     * Use at most this many of the highest affinity contacts.
+     * Use at most this many of the highest affinity contacts. Newer Android versions no longer say
+     * who is contacted most, so all contacts rank alike and a low limit would drop some at random.
      */
-    public static final int MAX_CONTACT_NAMES = 200;
+    public static final int MAX_CONTACT_NAMES = 3000;
 
     protected static class RankedContact {
         public final String mName;
@@ -150,11 +151,21 @@ public class ContactsManager {
      * contacts appearing first.
      */
     public ArrayList<String> getValidNames(final Uri uri) {
+        if (!ContactNames.isAllowed(mContext)) {
+            return new ArrayList<>();
+        }
         // Check all contacts since it's not possible to find out which names have changed.
         // This is needed because it's possible to receive extraneous onChange events even when no
         // name has changed.
-        final Cursor cursor = mContext.getContentResolver().query(uri,
-                ContactsDictionaryConstants.PROJECTION, null, null, null);
+        final Cursor cursor;
+        try {
+            cursor = mContext.getContentResolver().query(uri,
+                    ContactsDictionaryConstants.PROJECTION, null, null, null);
+        } catch (final SecurityException | SQLiteException e) {
+            // The permission can be taken away at any moment.
+            Log.e(TAG, "Cannot read contacts.", e);
+            return new ArrayList<>();
+        }
         final ArrayList<RankedContact> contacts = new ArrayList<>();
         int maxTimesContacted = 0;
         if (cursor != null) {
@@ -194,6 +205,9 @@ public class ContactsManager {
      * Returns the number of contacts in contacts content provider.
      */
     public int getContactCount() {
+        if (!ContactNames.isAllowed(mContext)) {
+            return 0;
+        }
         // TODO: consider switching to a rawQuery("select count(*)...") on the database if
         // performance is a bottleneck.
         Cursor cursor = null;
@@ -204,8 +218,8 @@ public class ContactsManager {
                 return 0;
             }
             return cursor.getCount();
-        } catch (final SQLiteException e) {
-            Log.e(TAG, "SQLiteException in the remote Contacts process.", e);
+        } catch (final SecurityException | SQLiteException e) {
+            Log.e(TAG, "Cannot count contacts.", e);
         } finally {
             if (null != cursor) {
                 cursor.close();

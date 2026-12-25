@@ -13,14 +13,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -33,11 +37,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.futo.inputmethod.latin.BuildConfig
 import org.futo.inputmethod.latin.R
+import org.futo.inputmethod.latin.Subtypes
 import org.futo.inputmethod.latin.uix.SettingsKey
+import org.futo.inputmethod.latin.uix.getSetting
 import org.futo.inputmethod.latin.uix.setSetting
+import org.futo.inputmethod.latin.uix.settings.pages.HarfLayoutStylePicker
 import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.inputmethod.updates.openURI
 
@@ -99,6 +108,14 @@ fun Step(fraction: Float, text: String) {
 fun SetupEnableIME() {
     val context = LocalContext.current
 
+    // Harf: only a keyboard that starts out disabled is being set up for the first time. People who
+    // update never see this screen, and are not asked for a style.
+    LaunchedEffect(Unit) {
+        if(context.getSetting(LayoutStyleSetup) == LAYOUT_STYLE_SETUP_NONE) {
+            context.setSetting(LayoutStyleSetup, LAYOUT_STYLE_SETUP_PENDING)
+        }
+    }
+
     val launchImeOptions = {
         val intent = Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)
 
@@ -129,9 +146,60 @@ fun SetupEnableIME() {
 }
 
 
+private const val LAYOUT_STYLE_SETUP_NONE = 0
+private const val LAYOUT_STYLE_SETUP_PENDING = 1
+private const val LAYOUT_STYLE_SETUP_DONE = 2
+
+/** Harf: whether the keyboard style still has to be picked in the first setup */
+private val LayoutStyleSetup = SettingsKey(
+    intPreferencesKey("harf_layout_style_setup"),
+    LAYOUT_STYLE_SETUP_NONE
+)
+
+@Composable
+fun SetupLayoutStyle() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val selected = remember { mutableStateOf(Subtypes.getLayoutStyle(context)) }
+
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .weight(1.0f)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        ) {
+            Step(fraction = 0.5f, text = stringResource(R.string.harf_layout_style_setup_step))
+            Text(
+                stringResource(R.string.harf_layout_style_setup_text),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(8.dp)
+            )
+            HarfLayoutStylePicker(selected.value) { selected.value = it }
+        }
+
+        Button(
+            onClick = {
+                Subtypes.setLayoutStyle(context, selected.value)
+                scope.launch { context.setSetting(LayoutStyleSetup, LAYOUT_STYLE_SETUP_DONE) }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Text(stringResource(R.string.harf_layout_style_setup_continue))
+        }
+    }
+}
+
 @Composable
 @Preview(showBackground = true)
 fun SetupChangeDefaultIME(doublePackage: Boolean = true) {
+    if(useDataStoreValue(LayoutStyleSetup) == LAYOUT_STYLE_SETUP_PENDING) {
+        SetupLayoutStyle()
+        return
+    }
+
     val context = LocalContext.current
 
     val launchImeOptions = {

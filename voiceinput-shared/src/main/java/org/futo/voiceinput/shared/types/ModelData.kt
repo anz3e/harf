@@ -66,6 +66,32 @@ internal class ModelBuiltInAsset(
     }
 }
 
+/** An asset that a build may have been made without. */
+internal class ModelOptionalAsset(
+    override val name: Int,
+    val ggmlFile: String
+) : ModelLoader {
+    override fun exists(context: Context): Boolean {
+        return try {
+            context.assets.openFd(ggmlFile).use { it.declaredLength > 0 }
+        } catch(_: IOException) {
+            false
+        }
+    }
+
+    override fun getRequiredDownloadList(context: Context): List<String> {
+        return listOf()
+    }
+
+    override fun loadGGML(context: Context): WhisperGGML {
+        return WhisperGGML(loadMappedFile(context, ggmlFile))
+    }
+
+    override fun key(context: Context): Any {
+        return "Asset$ggmlFile"
+    }
+}
+
 @Throws(IOException::class)
 private fun tryOpenDownloadedModel(file: File): MappedByteBuffer {
     val fis = file.inputStream()

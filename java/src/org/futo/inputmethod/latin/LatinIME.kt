@@ -68,6 +68,7 @@ import org.futo.inputmethod.latin.uix.DynamicThemeProvider
 import org.futo.inputmethod.latin.uix.DynamicThemeProviderOwner
 import org.futo.inputmethod.latin.uix.EmojiTracker.useEmoji
 import org.futo.inputmethod.latin.uix.HiddenKeysSetting
+import org.futo.inputmethod.latin.uix.HARF_CAPS_LABELS
 import org.futo.inputmethod.latin.uix.KeyBordersSetting
 import org.futo.inputmethod.latin.uix.KeyHintsSetting
 import org.futo.inputmethod.latin.uix.KeyboardColorScheme
@@ -76,6 +77,7 @@ import org.futo.inputmethod.latin.uix.SettingsKey
 import org.futo.inputmethod.latin.uix.THEME_KEY
 import org.futo.inputmethod.latin.uix.UixManager
 import org.futo.inputmethod.latin.uix.actions.CanThrowIfDebug
+import org.futo.inputmethod.latin.uix.actions.IncognitoMode
 import org.futo.inputmethod.latin.uix.createInlineSuggestionsRequest
 import org.futo.inputmethod.latin.uix.dataStore
 import org.futo.inputmethod.latin.uix.differsFrom
@@ -92,7 +94,6 @@ import org.futo.inputmethod.latin.uix.theme.getThemeOption
 import org.futo.inputmethod.latin.uix.theme.orDefault
 import org.futo.inputmethod.latin.uix.theme.presets.DefaultDarkScheme
 import org.futo.inputmethod.latin.utils.JniUtils
-import org.futo.inputmethod.updates.scheduleUpdateCheckingJob
 import org.futo.inputmethod.v2keyboard.ComputedKeyboardSize
 import org.futo.inputmethod.v2keyboard.FloatingKeyboardSize
 import org.futo.inputmethod.v2keyboard.KeyboardSettings
@@ -408,8 +409,6 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
         imeManager.onCreate()
         latinIMELegacy.onCreate()
 
-        scheduleUpdateCheckingJob(this)
-        launchJob { uixManager.showUpdateNoticeIfNeeded() }
 
         launchJob {
             getSettingFlow(THEME_KEY).collect {
@@ -421,6 +420,10 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
                 updateDrawableProvider(activeColorScheme.value)
                 invalidateKeyboard()
             }
+        }
+
+        launchJob {
+            getSettingFlow(HARF_CAPS_LABELS).collect { invalidateKeyboard(true) }
         }
 
         launchJob {
@@ -629,7 +632,6 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
         onSizeMaybeUpdated()
         imeManager.onStartInput()
         latinIMELegacy.onStartInputView(info, restarting)
-        lifecycleScope.launch { uixManager.showUpdateNoticeIfNeeded() }
         updateColorsIfDynamicChanged()
         uixManager.updateEmojiTranslationsIfNeeded()
     }
@@ -868,12 +870,21 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
         }
     }
 
-    fun rememberEmojiSuggestion(suggestion: SuggestedWordInfo) {
+    /** [replacedWord] is the word the emoji took the place of, null if it was added after the text. */
+    fun rememberEmojiSuggestion(suggestion: SuggestedWordInfo, replacedWord: String?) {
         if(suggestion.mKindAndFlags == SuggestedWordInfo.KIND_EMOJI_SUGGESTION) {
+            val attributes = Settings.getInstance().current.mInputAttributes
+            val learnWord = !attributes.mIsPasswordField && !attributes.mNoLearning
+                && !IncognitoMode.isEnabled()
             lifecycleScope.launch {
                 withContext(Dispatchers.Default) {
                     useEmoji(suggestion.mWord)
-                    EmojiSuggester.recordPick(this@LatinIME, suggestion.mWord)
+                    EmojiSuggester.recordPick(
+                        this@LatinIME,
+                        suggestion.mWord,
+                        typedWord = replacedWord,
+                        learnWord = learnWord
+                    )
                 }
             }
         }

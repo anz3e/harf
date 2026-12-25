@@ -3,16 +3,19 @@ package org.futo.voiceinput.shared.whisper
 import android.content.Context
 import org.futo.voiceinput.shared.ggml.WhisperGGML
 import org.futo.voiceinput.shared.types.ModelLoader
+import java.util.concurrent.ConcurrentHashMap
 
 
 class ModelManager(
     val context: Context
 ) {
-    private val loadedModels: HashMap<Any, WhisperGGML> = hashMapOf()
+    private val loadedModels: ConcurrentHashMap<Any, WhisperGGML> = ConcurrentHashMap()
 
+    // One at a time: models are preloaded in parallel, and two loads of one model would leak one.
+    @Synchronized
     fun obtainModel(model: ModelLoader): WhisperGGML {
         val key = model.key(context)
-        if (!loadedModels.contains(key)) {
+        if (!loadedModels.containsKey(key)) {
             loadedModels[key] = model.loadGGML(context)
         }
 

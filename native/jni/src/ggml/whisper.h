@@ -315,6 +315,10 @@ WHISPER_API int whisper_lang_id(const char * lang);
 // Return the short string of the specified language id (e.g. 2 -> "de"), returns nullptr if not found
 WHISPER_API const char * whisper_lang_str(int id);
 
+// Encoder window for whisper_encode and whisper_lang_auto_detect, in frames of 20 ms (0 = the
+// whole 30 s). whisper_full sets its own from whisper_full_params.audio_ctx.
+WHISPER_API void whisper_set_audio_ctx(struct whisper_context * ctx, int n_audio_ctx);
+
 // Use mel data at offset_ms to try and auto-detect the spoken language
 // Make sure to call whisper_pcm_to_mel() or whisper_set_mel() first
 // Returns the top language id or negative on failure

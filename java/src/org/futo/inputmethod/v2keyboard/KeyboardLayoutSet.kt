@@ -15,8 +15,10 @@ import org.futo.inputmethod.keyboard.internal.KeyboardLayoutPage
 import org.futo.inputmethod.keyboard.internal.KeyboardParams
 import org.futo.inputmethod.keyboard.internal.KeyboardTextsMultiSet
 import org.futo.inputmethod.latin.settings.LongPressKeySettings
+import org.futo.inputmethod.latin.uix.HARF_CAPS_LABELS
 import org.futo.inputmethod.latin.uix.actions.BugInfo
 import org.futo.inputmethod.latin.uix.actions.BugViewerState
+import org.futo.inputmethod.latin.uix.getSettingBlocking
 import org.futo.inputmethod.latin.uix.settings.pages.CustomLayout
 import org.futo.inputmethod.latin.utils.InputTypeUtils
 import java.util.Locale
@@ -253,9 +255,11 @@ Layout: $layoutName
             element.page.altIdx?.let { altIdx ->
                 val baseElement = element.copy(page = KeyboardLayoutPage.Base)
                 val baseLayout = elements[baseElement]
-                baseLayout?.altPages?.getOrNull(altIdx)
-            }?.let {
-                mainLayout.copy(rows = it)
+                baseLayout?.altPages?.getOrNull(altIdx)?.let {
+                    // Harf: keep the attributes and widths of the layout that owns the page, so
+                    // symbol layouts can have alternative pages too
+                    baseLayout.copy(rows = it)
+                }
             }
         } ?: run {
             // If all else fails, show the error layout
@@ -271,6 +275,8 @@ Layout: $layoutName
             NumberRowMode.AlwaysEnabled    -> true
             NumberRowMode.AlwaysDisabled   -> false
         }
+
+    private val capsLabels = context.getSettingBlocking(HARF_CAPS_LABELS)
 
     private val height = params.computedSize.height
 
@@ -324,7 +330,8 @@ Layout: $layoutName
             size = params.computedSize,
             gap = params.gap.dp,
             standardRowHeight = singularRowHeight,
-            element = element
+            element = element,
+            capsLabels = capsLabels
         )
 
         try {

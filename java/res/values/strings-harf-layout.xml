@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="harf_theme_adaptive">Harf Adaptive</string>
+
+    <string name="harf_layout_style_title">Keyboard style</string>
+    <string name="harf_layout_style_text">Changes the bottom row, the symbol pages and what a long press offers. It applies to English, Roman Urdu and Urdu. Other languages keep their layout.</string>
+    <string name="harf_layout_style_not_in_use">None of your languages use one of these layouts right now. Picking a style switches English and Urdu if you have them.</string>
+    <string name="harf_layout_style_harf">Harf</string>
+    <string name="harf_layout_style_harf_description">123 opens symbols with a number pad. Flick the full stop for ! and ?</string>
+    <string name="harf_layout_style_gboard">Gboard-style</string>
+    <string name="harf_layout_style_gboard_description">Numbers on top of the symbols page, separate number pad</string>
+    <string name="harf_layout_style_samsung">Samsung-style</string>
+    <string name="harf_layout_style_samsung_description">Wide number page and three pages of large symbol keys</string>
+    <string name="harf_layout_style_setup_step">Pick a keyboard style</string>
+    <string name="harf_layout_style_setup_text">Choose the one closest to the keyboard you know. You can change it later in settings.</string>
+    <string name="harf_layout_style_setup_continue">Continue</string>
+</resources>

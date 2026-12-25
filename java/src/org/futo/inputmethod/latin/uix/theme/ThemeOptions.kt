@@ -2,7 +2,6 @@ package org.futo.inputmethod.latin.uix.theme
 
 import android.content.Context
 import androidx.annotation.StringRes
-import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.uix.KeyboardColorScheme
 import org.futo.inputmethod.latin.uix.actions.BugInfo
 import org.futo.inputmethod.latin.uix.actions.BugViewerState
@@ -20,6 +19,7 @@ import org.futo.inputmethod.latin.uix.theme.presets.DynamicLightTheme
 import org.futo.inputmethod.latin.uix.theme.presets.DynamicSystemTheme
 import org.futo.inputmethod.latin.uix.theme.presets.Emerald
 import org.futo.inputmethod.latin.uix.theme.presets.Gradient1
+import org.futo.inputmethod.latin.uix.theme.presets.HarfAdaptive
 import org.futo.inputmethod.latin.uix.theme.presets.HotDog
 import org.futo.inputmethod.latin.uix.theme.presets.Snowfall
 import org.futo.inputmethod.latin.uix.theme.presets.SteelGray
@@ -37,6 +37,8 @@ data class ThemeOption(
 )
 
 val ThemeOptions = mapOf(
+    HarfAdaptive.key to HarfAdaptive,
+
     DefaultDarkScheme.key to DefaultDarkScheme,
     DefaultLightScheme.key to DefaultLightScheme,
 
@@ -67,16 +69,9 @@ val ThemeOptions = mapOf(
 
 val ThemeOptionKeys = ThemeOptions.keys
 
-fun defaultThemeOption(context: Context): ThemeOption =
-    if(context.resources.getBoolean(R.bool.use_dev_styling)) {
-        DevTheme
-    } else {
-        if(DynamicSystemTheme.available(context)) {
-            DynamicSystemTheme
-        } else {
-            DefaultDarkScheme
-        }
-    }
+/** Used on a fresh install, and by everyone who never picked a theme. */
+@Suppress("UNUSED_PARAMETER")
+fun defaultThemeOption(context: Context): ThemeOption = HarfAdaptive
 
 fun getThemeOption(context: Context, key: String): ThemeOption? {
     return ThemeOptions[key] ?: run {

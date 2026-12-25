@@ -74,12 +74,22 @@ import org.futo.inputmethod.latin.uix.theme.presets.DefaultLightScheme
 import org.futo.inputmethod.latin.uix.theme.presets.DynamicDarkTheme
 import org.futo.inputmethod.latin.uix.theme.presets.DynamicLightTheme
 import org.futo.inputmethod.latin.uix.theme.presets.DynamicSystemTheme
+import org.futo.inputmethod.latin.uix.theme.presets.HarfAdaptive
+import org.futo.inputmethod.latin.uix.theme.presets.HarfAdaptiveDarkPreview
+import org.futo.inputmethod.latin.uix.theme.presets.HarfAdaptiveLightPreview
 import org.futo.inputmethod.latin.uix.theme.presets.VoiceInputTheme
 import org.futo.inputmethod.updates.openURI
 
 @Composable
 fun ThemePreview(theme: ThemeOption, isSelected: Boolean = false, overrideName: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit = { }) {
     if(theme == DynamicSystemTheme) return DynamicThemePreview(isSelected, onClick)
+    if(theme == HarfAdaptive) return LightDarkThemePreview(
+        light = HarfAdaptiveLightPreview,
+        dark = HarfAdaptiveDarkPreview,
+        name = stringResource(HarfAdaptive.name),
+        isSelected = isSelected,
+        onClick = onClick
+    )
 
     val context = LocalContext.current
     val colors = remember(theme) { theme.obtainColors(context) }
@@ -114,7 +124,11 @@ fun ThemePreview(colors: KeyboardColorScheme, name: String, loading: Boolean, is
     val textColor = colors.onBackground
 
     val spacebarColor = colors.keyboardContainer
-    val actionColor = colors.primary
+    val actionColor = if(colors.extended.advancedThemeOptions.plainActionKey) {
+        colors.keyboardContainerVariant
+    } else {
+        colors.primary
+    }
 
     val keyboardShape = RoundedCornerShape(8.dp)
 
@@ -225,13 +239,29 @@ fun ZipThemePreview(name: ZipThemes.ThemeFileName, isSelected: Boolean, modifier
 // Special case to demonstrate the light and dark mode
 @Preview
 @Composable
-fun DynamicThemePreview(isSelected: Boolean = false, onClick: () -> Unit = { }) {
+fun DynamicThemePreview(isSelected: Boolean = false, onClick: () -> Unit = { }) =
+    LightDarkThemePreview(
+        light = DynamicLightTheme,
+        dark = DynamicDarkTheme,
+        name = stringResource(DynamicSystemTheme.name),
+        isSelected = isSelected,
+        onClick = onClick
+    )
+
+@Composable
+private fun LightDarkThemePreview(
+    light: ThemeOption,
+    dark: ThemeOption,
+    name: String,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
     Box {
         ThemePreview(
-            DynamicLightTheme,
+            light,
             isSelected = isSelected,
             onClick = onClick,
-            overrideName = stringResource(DynamicSystemTheme.name),
+            overrideName = name,
             modifier = Modifier.clip(GenericShape { size, _ ->
                 val path = Path().apply {
                     moveTo(0f, 0f)
@@ -244,10 +274,10 @@ fun DynamicThemePreview(isSelected: Boolean = false, onClick: () -> Unit = { }) 
             })
         )
         ThemePreview(
-            DynamicDarkTheme,
+            dark,
             isSelected = isSelected,
             onClick = onClick,
-            overrideName = stringResource(DynamicSystemTheme.name),
+            overrideName = name,
             modifier = Modifier.clip(GenericShape { size, _ ->
                 val path = Path().apply {
                     moveTo(size.width * 0.66f, 0f)
@@ -324,6 +354,7 @@ fun ThemePicker(onDeleteCustomTheme: (String) -> Unit, onCustomTheme: () -> Unit
     val context = LocalContext.current
 
     val currentTheme = useDataStore(THEME_KEY.key, "").value.trimEnd('_')
+        .ifEmpty { defaultThemeOption(context).key }
 
     val isInspecting = LocalInspectionMode.current
     val availableThemeOptions = remember {

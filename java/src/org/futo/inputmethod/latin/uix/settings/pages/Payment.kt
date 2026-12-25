@@ -82,7 +82,6 @@ import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
 import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.inputmethod.latin.uix.theme.UixThemeWrapper
 import org.futo.inputmethod.latin.uix.theme.presets.DynamicDarkTheme
-import org.futo.inputmethod.updates.dismissedMigrateUpdateNotice
 import org.futo.inputmethod.updates.openURI
 import kotlin.math.absoluteValue
 
@@ -224,8 +223,6 @@ fun UnpaidNoticeCondition(
     val pushReminderTime = useDataStoreValue(NOTICE_REMINDER_TIME)
     val currentTime = System.currentTimeMillis() / 1000L
 
-    val isDisplayingMigrationNotice = !useDataStoreValue(dismissedMigrateUpdateNotice)
-
     val reminderTimeIsUp = (currentTime >= pushReminderTime)
 
     val displayCondition =
@@ -235,8 +232,6 @@ fun UnpaidNoticeCondition(
                 && reminderTimeIsUp
                 // and we have not already paid
                 && (!isAlreadyPaid)
-                // and not overridden by migration notice
-                && !isDisplayingMigrationNotice
 
     if (force || displayCondition) {
         inner()
@@ -467,6 +462,10 @@ fun PaymentScreen(
         Spacer(Modifier.height(8.dp))
 
         SpacedColumn(32.dp) {
+            PaymentSurface(isPrimary = false) {
+                ParagraphText(stringResource(R.string.harf_payment_note))
+            }
+
             PaymentSurface(isPrimary = true) {
                 TextColumn {
                     TitleAndBodyColumn {

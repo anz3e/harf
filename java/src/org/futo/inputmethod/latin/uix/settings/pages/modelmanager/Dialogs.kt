@@ -1,5 +1,6 @@
 package org.futo.inputmethod.latin.uix.settings.pages.modelmanager
 
+import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -18,18 +19,38 @@ import org.futo.inputmethod.latin.xlm.ModelPaths
 import java.io.File
 
 
+/** Deletes the file, and if a language was using it, moves that language to another file it has. */
+private suspend fun ModelPaths.deleteAndPickAnother(context: Context, file: File) {
+    val orphaned = getModelOptions(context)
+        .filterValues { it.path.absolutePath == file.absolutePath }.keys
+
+    file.delete()
+
+    if(orphaned.isNotEmpty()) {
+        val remaining = getModels(context).mapNotNull { it.loadDetails() }.filter { !it.isUnsupported() }
+        orphaned.forEach { language ->
+            remaining.firstOrNull { it.supportsLanguage(language) }?.let {
+                updateModelOption(context, language, File(it.path))
+            }
+        }
+    }
+
+    signalReloadModels()
+}
+
 @Preview
 @Composable
 fun ModelDeleteConfirmScreen(path: File = File("/example"), navController: NavHostController = rememberNavController()) {
+    val context = LocalContext.current
     AlertDialog(
         icon = {
             Icon(Icons.Filled.Warning, contentDescription = "Error")
         },
         title = {
-            Text(text = "Delete model \"${path.nameWithoutExtension}\"")
+            Text(text = "Delete \"${path.nameWithoutExtension}\"?")
         },
         text = {
-            Text(text = "Are you sure you want to delete this model? You will not be able to recover it. If this model was finetuned, everything it learned will be lost.")
+            Text(text = "Delete this file from the phone? You can't undo this. If it learned from your typing, that is lost too.")
         },
         onDismissRequest = {
             navController.navigateUp()
@@ -37,11 +58,7 @@ fun ModelDeleteConfirmScreen(path: File = File("/example"), navController: NavHo
         confirmButton = {
             TextButton(
                 onClick = {
-                    path.delete()
-                    runBlocking {
-                        ModelPaths.signalReloadModels()
-                    }
-                    navController.navigateUp()
+                    runBlocking { ModelPaths.deleteAndPickAnother(context, path) }
                     navController.navigateUp()
                 }
             ) {

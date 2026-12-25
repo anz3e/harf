@@ -80,6 +80,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -129,6 +130,20 @@ fun ScreenTitle(title: String, showBack: Boolean = false, navController: NavHost
             .align(CenterVertically)
             .padding(0.dp, 16.dp))
     }
+}
+
+/** Small label over a group of settings. */
+@Composable
+fun SectionTitle(title: String) {
+    Text(
+        title,
+        style = Typography.Body.MediumMl,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 4.dp)
+            .semantics { heading() }
+    )
 }
 
 @Composable

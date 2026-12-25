@@ -1,0 +1,61 @@
+name: Gboard-style symbols Urdu
+numberRowMode: AlwaysDisabled
+# Ten equal columns, functional keys fill the rest
+overrideWidths:
+  Regular: 0.1
+  Custom1: 0.15
+attributes: &attrs
+  width: Regular
+  showPopup: false
+  moreKeyMode: OnlyExplicit
+  useKeySpecShortcut: false
+  shiftable: false
+  style: Normal
+rows:
+  - letters:
+      - {type: base, spec: "1", baseFirstInMoreKeys: true, moreKeys: ["¹", "½", "⅓", "¼", "⅛"], attributes: *attrs}
+      - {type: base, spec: "2", baseFirstInMoreKeys: true, moreKeys: ["²", "⅔", "⅖"], attributes: *attrs}
+      - {type: base, spec: "3", baseFirstInMoreKeys: true, moreKeys: ["³", "¾", "⅗", "⅜"], attributes: *attrs}
+      - {type: base, spec: "4", baseFirstInMoreKeys: true, moreKeys: ["⁴", "⅘"], attributes: *attrs}
+      - {type: base, spec: "5", baseFirstInMoreKeys: true, moreKeys: ["⁵", "⅚", "⅝"], attributes: *attrs}
+      - {type: base, spec: "6", baseFirstInMoreKeys: true, moreKeys: ["⁶"], attributes: *attrs}
+      - {type: base, spec: "7", baseFirstInMoreKeys: true, moreKeys: ["⁷", "⅞"], attributes: *attrs}
+      - {type: base, spec: "8", baseFirstInMoreKeys: true, moreKeys: ["⁸"], attributes: *attrs}
+      - {type: base, spec: "9", baseFirstInMoreKeys: true, moreKeys: ["⁹"], attributes: *attrs}
+      - {type: base, spec: "0", baseFirstInMoreKeys: true, moreKeys: ["⁰", "°", "ⁿ"], attributes: *attrs}
+    splittable: false
+  - letters:
+      - {type: base, spec: "@", attributes: *attrs}
+      - {type: base, spec: "#", moreKeys: ["№"], attributes: *attrs}
+      - {type: base, spec: "$", moreKeys: ["€", "£", "¥", "¢", "₹", "₨"], attributes: *attrs}
+      - {type: base, spec: "_", attributes: *attrs}
+      - {type: base, spec: "&", attributes: *attrs}
+      - {type: base, spec: "-", moreKeys: ["–", "—", "·"], attributes: *attrs}
+      - {type: base, spec: "+", moreKeys: ["±"], attributes: *attrs}
+      - {type: base, spec: "(", moreKeys: ["<", "{", "["], attributes: *attrs}
+      - {type: base, spec: ")", moreKeys: [">", "}", "]"], attributes: *attrs}
+      - {type: base, spec: "/", attributes: *attrs}
+    splittable: false
+  - letters:
+      - {type: base, spec: '=\\<|!code/key_shift', attributes: {style: Functional, width: Custom1, showPopup: false, labelFlags: {autoXScale: true}}}
+      - {type: base, spec: "*", moreKeys: ["★", "†", "‡"], attributes: *attrs}
+      - {type: base, spec: '"', moreKeys: ["“", "”", "„", "«", "»"], attributes: *attrs}
+      - {type: base, spec: "'", moreKeys: ["‘", "’", "‚", "‹", "›"], attributes: *attrs}
+      - {type: base, spec: ":", attributes: *attrs}
+      # U+061B "؛" ARABIC SEMICOLON
+      - {type: base, spec: "\u061B", moreKeys: [";"], attributes: *attrs}
+      - {type: base, spec: "!", moreKeys: ["¡"], attributes: *attrs}
+      # U+061F "؟" ARABIC QUESTION MARK
+      - {type: base, spec: "\u061F", moreKeys: ["?"], attributes: *attrs}
+      - {type: base, spec: "!icon/delete_key|!code/key_delete", attributes: {style: Functional, width: Custom1, repeatableEnabled: true, showPopup: false}}
+    splittable: false
+  - bottom:
+      - {type: base, spec: "!text/keylabel_to_alpha|!code/key_switch_alpha_symbol", attributes: {style: Functional, width: Custom1, showPopup: false, labelFlags: {autoXScale: true}}}
+      # U+060C "،" ARABIC COMMA
+      - {type: base, spec: "\u060C", attributes: &fn {style: Functional, width: Regular, showPopup: false, moreKeyMode: OnlyExplicit, useKeySpecShortcut: false}}
+      - {type: base, spec: "!icon/numpad|!code/key_to_number_layout", attributes: {style: Functional, width: Regular, showPopup: false}}
+      - {type: base, spec: "!icon/space_key|!code/key_space", attributes: {style: Spacebar, width: Grow, showPopup: false, longPressEnabled: true}}
+      # U+06D4 "۔" ARABIC FULL STOP
+      - {type: base, spec: "\u06D4", moreKeys: [".", "…"], attributes: *fn}
+      - {type: enter, attributes: {style: Functional, width: Custom1}}
+    splittable: false

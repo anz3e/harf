@@ -175,6 +175,8 @@ languages:
     - clearflow
   en_GB:
     - harf_qwerty
+    - harf_gboard_qwerty
+    - harf_samsung_qwerty
     - qwerty
     - qwertz
     - dvorak
@@ -190,6 +192,8 @@ languages:
     - clearflow
   en_IN:
     - harf_qwerty
+    - harf_gboard_qwerty
+    - harf_samsung_qwerty
     - qwerty
     - qwertz
     - dvorak
@@ -208,6 +212,8 @@ languages:
     - shavian_two_layer
   en_US:
     - harf_qwerty
+    - harf_gboard_qwerty
+    - harf_samsung_qwerty
     - qwerty
     - qwertz
     - dvorak
@@ -896,8 +902,12 @@ languages:
     - russian_yazhert
   ur_Latn:
     - harf_qwerty
+    - harf_gboard_qwerty
+    - harf_samsung_qwerty
   ur:
     - harf_urdu
+    - harf_gboard_urdu
+    - harf_samsung_urdu
     - urdu_phonetic
   uz_UZ:
     - uzbek

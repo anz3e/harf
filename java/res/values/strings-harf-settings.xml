@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home sections -->
+    <string name="harf_home_section_typing">Typing</string>
+    <string name="harf_home_section_look">Look</string>
+    <string name="harf_home_section_voice">Voice</string>
+    <string name="harf_home_section_about">About</string>
+    <string name="harf_home_languages_subtitle">Add languages, choose layouts and voice typing</string>
+    <string name="harf_home_layout_subtitle">Style, size, number row, arrow keys</string>
+    <string name="harf_home_keys_subtitle">Long press, spacebar, backspace, sound, vibration</string>
+    <string name="harf_home_suggestions_subtitle">Suggestions, autocorrect, emoji, your own words</string>
+    <string name="harf_home_swipe_subtitle">Write words by sliding over the keys</string>
+    <string name="harf_home_theme_subtitle">Colors and pictures</string>
+    <string name="harf_home_toolbar_subtitle">The buttons above the keys</string>
+    <string name="harf_home_voice_subtitle">Speak instead of typing</string>
+    <string name="harf_home_backup_subtitle">Save your settings and words to a file, or bring them back</string>
+
+    <!-- Updates -->
+    <string name="harf_updates_title">Check for updates</string>
+    <string name="harf_updates_subtitle">You have version %1$s. Opens harf\'s download page in your browser. For automatic updates, add that page to the Obtainium app.</string>
+    <string name="harf_updates_tags">update, new version, download, release, GitHub, Obtainium, upgrade</string>
+
+    <!-- What's new -->
+    <string name="harf_whats_new_title">What\'s new</string>
+    <string name="harf_whats_new_subtitle">What changed in this version</string>
+    <string name="harf_whats_new_tags">changelog, changes, release notes, new features, version</string>
+    <string name="harf_whats_new_version">Version %1$s</string>
+    <string name="harf_whats_new_card_title">harf was updated</string>
+    <string name="harf_whats_new_card_open">See what\'s new</string>
+    <string name="harf_whats_new_card_dismiss">Not now</string>
+    <string name="harf_whats_new_all_versions">See all versions</string>
+
+    <!-- One plain sentence per change. Update this for every release. -->
+    <string-array name="harf_whats_new">
+        <item>Emoji suggestions stay until you start a new word. Tap again to add more of them.</item>
+        <item>Choose which emojis belong to which words. harf also learns from the ones you pick, and shows them earlier.</item>
+        <item>Quick maths: type 2+2= and the answer shows above the keys.</item>
+        <item>Type aaj or kal to get the day and date.</item>
+        <item>Names from your contacts can show as suggestions. This is off until you turn it on, and nothing leaves your phone.</item>
+        <item>Letters now glide into place when suggestions change. You can turn this off.</item>
+        <item>Hold a number for its small, raised and fraction versions, like ² and ½.</item>
+        <item>The number row now works on harf\'s own layouts.</item>
+        <item>Key labels can always show in capitals.</item>
+        <item>Pick a keyboard style like Gboard or Samsung, with a preview.</item>
+        <item>A new look called Harf Adaptive, in light and dark.</item>
+        <item>Voice typing picks English or Urdu for each sentence.</item>
+        <item>Settings are tidier, and each language has its own simple page.</item>
+    </string-array>
+
+    <!-- Payment -->
+    <string name="harf_payment_note">Payments here go to FUTO, who made the base keyboard harf is built on top of. harf itself takes no money and never asks for any.</string>
+
+    <!-- Layout -->
+    <string name="harf_layout_style_subtitle">Choose the bottom row and symbol pages, with a preview</string>
+    <string name="harf_layout_style_tags">Gboard, Samsung, bottom row, symbols, layout style</string>
+
+    <!-- Keys -->
+    <string name="harf_keys_title">Keys</string>
+    <string name="harf_keys_section_labels">On the keys</string>
+    <string name="harf_keys_section_long_press">Long press</string>
+    <string name="harf_keys_section_feedback">Sound and vibration</string>
+    <string name="harf_keys_caps_labels">Always show capital letters</string>
+    <string name="harf_keys_caps_labels_subtitle">Letters on the keys stay in capitals. What you type doesn\'t change</string>
+    <string name="harf_keys_caps_labels_tags">uppercase, capital key labels, caps</string>
+    <string name="harf_keys_long_press_subtitle">How long to hold, and which letters and symbols come first</string>
+
+    <!-- Suggestions and correction -->
+    <string name="harf_suggestions_section_strip">Suggestion strip</string>
+    <string name="harf_suggestions_section_emoji">Emoji</string>
+    <string name="harf_suggestions_section_correction">Correction</string>
+    <string name="harf_suggestions_section_words">Your words</string>
+    <string name="harf_suggestions_section_advanced">Advanced</string>
+    <string name="harf_strip_animation_title">Animate suggestions</string>
+    <string name="harf_strip_animation_subtitle">Letters glide into place when the suggestions change</string>
+    <string name="harf_strip_animation_tags">animation, motion, glide, suggestion strip</string>
+    <string name="harf_emoji_words_nav_title">Emoji words</string>
+    <string name="harf_emoji_words_nav_subtitle">Choose which emojis show for which words</string>
+    <string name="harf_autocorrect_strength">Autocorrect strength</string>
+    <string name="harf_autocorrect_strength_subtitle">Stronger fixes more words, but may also change words you meant. Works for languages that have smart suggestions</string>
+    <string name="harf_autocorrect_strength_tags">autocorrect threshold, confidence, gentle, strong, aggressive, sensitivity</string>
+    <string-array name="harf_autocorrect_strength_levels">
+        <item>Very gentle</item>
+        <item>Gentle</item>
+        <item>Normal</item>
+        <item>Strong</item>
+        <item>Very strong</item>
+    </string-array>
+    <string name="harf_smart_suggestions_subtitle">Uses the words before to guess what you mean. Runs on this phone only</string>
+    <string name="harf_smart_suggestions_tags">transformer, language model, LM, predictions, next word</string>
+
+    <!-- Voice -->
+    <string name="harf_voice_auto_language">Switch English and Urdu by sentence</string>
+    <string name="harf_voice_auto_language_subtitle">Each sentence is written in the language you spoke it in</string>
+    <string name="harf_voice_auto_language_tags">detect language, automatic language, bilingual, mixed</string>
+    <string name="harf_voice_more">More voice settings</string>
+    <string name="harf_voice_more_subtitle">Sounds, microphone, long recordings, other voice apps</string>
+
+    <!-- Languages -->
+    <string name="harf_languages_intro">Tap a language to change its layout, suggestions or voice typing.</string>
+    <string name="harf_languages_manage_tags">multilingual typing, mix languages, remove language, dictionary, spelling words, voice model, transformer model, smart suggestions, keyboard layouts</string>
+    <string name="harf_languages_typing_ready">Typing ready</string>
+    <string name="harf_languages_typing_missing">No spelling words yet</string>
+    <string name="harf_languages_voice_ready">Voice ready</string>
+    <string name="harf_languages_voice_missing">No voice typing yet</string>
+    <string name="harf_languages_files_title">Language files</string>
+    <string name="harf_languages_files_subtitle">Add or download voice typing, spelling words and smart suggestions</string>
+    <string name="harf_languages_files_manage_suggestions">Manage smart suggestion files</string>
+    <string name="harf_languages_files_manage_suggestions_subtitle">See, export or delete the files on this phone</string>
+
+    <string name="harf_language_more_options">More options</string>
+    <string name="harf_language_remove">Remove language</string>
+    <string name="harf_language_layouts">Layouts</string>
+    <string name="harf_language_add_layout">Add</string>
+    <string name="harf_language_layout_remove">Remove layout</string>
+    <string name="harf_language_layout_edit">Edit layout</string>
+    <string name="harf_language_whats_installed">On this phone</string>
+    <string name="harf_language_words">Spelling words</string>
+    <string name="harf_language_words_about">Fixes typos and suggests words</string>
+    <string name="harf_language_suggestions">Smart suggestions</string>
+    <string name="harf_language_suggestions_about">Guesses what you mean from the whole sentence</string>
+    <string name="harf_language_voice">Voice typing</string>
+    <string name="harf_language_voice_about">Turns speech into text on this phone</string>
+    <string name="harf_language_resource_missing">Not added yet. Tap to add</string>
+    <string name="harf_language_resource_added">Added file</string>
+    <string name="harf_language_resource_name_and_size">%1$s · %2$s</string>
+    <string name="harf_language_mix">Mix with other languages</string>
+    <string name="harf_language_mix_subtitle">Suggest words from every language that has this on, without switching</string>
+
+    <string name="harf_models_pick_hint">Tap a file to use it.</string>
+    <string name="harf_models_none">There are no smart suggestions for this language yet. Get them online, or add a file from this phone.</string>
+    <string name="harf_models_learned">Learned from your typing. Don\'t share this file</string>
+    <string name="harf_models_damaged">This file is damaged and can\'t be used</string>
+    <string name="harf_models_unsupported">This file isn\'t supported</string>
+    <string name="harf_models_export">Export to a file</string>
+    <string name="harf_models_delete">Delete</string>
+    <string name="harf_models_finetune">Train on your typing</string>
+</resources>

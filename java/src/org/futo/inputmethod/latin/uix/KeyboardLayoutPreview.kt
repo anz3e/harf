@@ -28,7 +28,10 @@ import org.futo.inputmethod.keyboard.internal.KeyboardLayoutElement
 import org.futo.inputmethod.keyboard.internal.KeyboardLayoutKind
 import org.futo.inputmethod.keyboard.internal.KeyboardLayoutPage
 import org.futo.inputmethod.latin.R
+import org.futo.inputmethod.latin.settings.Settings
+import org.futo.inputmethod.latin.uix.actions.ActionRegistry
 import org.futo.inputmethod.latin.uix.actions.BugViewerState
+import org.futo.inputmethod.latin.uix.actions.DefaultActionKey
 import org.futo.inputmethod.v2keyboard.KeyboardLayoutSetV2
 import org.futo.inputmethod.v2keyboard.KeyboardLayoutSetV2Params
 import org.futo.inputmethod.v2keyboard.LayoutManager
@@ -78,7 +81,7 @@ fun KeyboardViewCompose(keyboard: Keyboard?, width: Dp, customThemeCtx: Context?
 }
 
 @Composable
-fun KeyboardLayoutPreview(id: String, width: Dp = 172.dp, locale: Locale? = null, shifted: Boolean = false, customThemeCtx: Context? = null) {
+fun KeyboardLayoutPreview(id: String, width: Dp = 172.dp, locale: Locale? = null, shifted: Boolean = false, customThemeCtx: Context? = null, kind: KeyboardLayoutKind = KeyboardLayoutKind.Alphabet0) {
     val context = customThemeCtx ?: LocalContext.current
 
     val layout = remember(id) {
@@ -101,14 +104,27 @@ fun KeyboardLayoutPreview(id: String, width: Dp = 172.dp, locale: Locale? = null
 
     KeyboardViewCompose(keyboard.value, width, customThemeCtx)
 
-    LaunchedEffect(id) {
+    LaunchedEffect(id, kind) {
         withContext(Dispatchers.Default) {
             val editorInfo = EditorInfo()
+
+            // Room for themes whose keys reach into the gap below them
+            val bottomPaddingPx = (4 * context.resources.displayMetrics.density).roundToInt()
+
+            // Show the action key (emoji by default) if the keyboard would
+            val actionKey = ActionRegistry.actionStringIdToIdx(
+                PreferenceUtils.getDefaultSharedPreferences(context)
+                    .getString(Settings.PREF_ACTION_KEY_ID, null) ?: DefaultActionKey
+            ).takeIf { it != -1 }
 
             val layoutSet = KeyboardLayoutSetV2(
                 context,
                 KeyboardLayoutSetV2Params(
-                    computedSize = RegularKeyboardSize(width = widthPx, height = heightPx, padding = Rect()),
+                    computedSize = RegularKeyboardSize(
+                        width = widthPx,
+                        height = heightPx + bottomPaddingPx,
+                        padding = Rect(0, 0, 0, bottomPaddingPx)
+                    ),
                     gap = 4.0f,
                     keyboardLayoutSet = id,
                     locale = loc ?: Locale.ENGLISH,
@@ -116,7 +132,7 @@ fun KeyboardLayoutPreview(id: String, width: Dp = 172.dp, locale: Locale? = null
                     numberRow = false,
                     arrowRow = false,
                     alternativePeriodKey = false,
-                    bottomActionKey = null,
+                    bottomActionKey = actionKey,
                     useLocalNumbers = true,
                     numberRowMode = 0
                 )
@@ -125,7 +141,7 @@ fun KeyboardLayoutPreview(id: String, width: Dp = 172.dp, locale: Locale? = null
             try {
                 keyboard.value = layoutSet.getKeyboard(
                     KeyboardLayoutElement(
-                        kind = KeyboardLayoutKind.Alphabet0,
+                        kind = kind,
                         page = if(shifted) KeyboardLayoutPage.ManuallyShifted else KeyboardLayoutPage.Base
                     )
                 )

@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 import org.futo.inputmethod.engine.general.OnGetSuggestedWordsCallbackWithInputStyle
 import org.futo.inputmethod.keyboard.Keyboard
 import org.futo.inputmethod.keyboard.KeyboardSwitcher
+import org.futo.inputmethod.latin.ContactNames
 import org.futo.inputmethod.latin.BinaryDictionary
 import org.futo.inputmethod.latin.BuildConfig
 import org.futo.inputmethod.latin.Dictionary
@@ -268,11 +269,13 @@ public class LanguageModelFacilitator(
 
         var maxWordDict = suggestedWordsDictList.maxByOrNull {
             if(it == suggestedWordsDict.typedWordInfo
+                || ContactNames.isName(it)
                 || it.isKindOf(SuggestedWordInfo.KIND_EMOJI_SUGGESTION)) Int.MIN_VALUE else it.mScore
         }
 
         val maxNonWhitelistWordDict = suggestedWordsDictList.maxByOrNull {
             if(it == suggestedWordsDict.typedWordInfo
+                || ContactNames.isName(it)
                 || it.isKindOf(SuggestedWordInfo.KIND_EMOJI_SUGGESTION)
                 || (it.isKindOf(SuggestedWordInfo.KIND_WHITELIST) && it.mSourceDict?.mDictType == "main")) Int.MIN_VALUE else it.mScore
         }
@@ -482,7 +485,7 @@ public class LanguageModelFacilitator(
                         prevAcceptedLayoutResult = true
                     } else {
                         val letters = keyboardSwitcher.keyboard?.sortedKeys?.filter {
-                            settingsValues.isWordCodePoint(it.code) && it.code != '\''.code
+                            Character.isLetter(it.code)
                         }?.sortedBy {
                             it.x + 10000 * it.y
                         }?.joinToString(separator = "") { it.label.lowercase() } ?: ""

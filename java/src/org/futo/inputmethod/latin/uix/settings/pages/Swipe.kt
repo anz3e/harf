@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +38,6 @@ import org.futo.inputmethod.latin.settings.Settings
 import org.futo.inputmethod.latin.uix.AutoFitText
 import org.futo.inputmethod.latin.uix.KeyboardLayoutPreview
 import org.futo.inputmethod.latin.uix.LocalKeyboardScheme
-import org.futo.inputmethod.latin.uix.LocalNavController
 import org.futo.inputmethod.latin.uix.SettingsTextEdit
 import org.futo.inputmethod.latin.uix.SuggestionSeparator
 import org.futo.inputmethod.latin.uix.getSetting
@@ -54,8 +52,6 @@ import org.futo.inputmethod.latin.uix.settings.UserSetting
 import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
 import org.futo.inputmethod.latin.uix.settings.useDataStore
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
-import org.futo.inputmethod.latin.uix.settings.userSettingDecorationOnly
-import org.futo.inputmethod.latin.uix.settings.userSettingNavigationItem
 import org.futo.inputmethod.latin.uix.settings.userSettingToggleSharedPrefs
 import org.futo.inputmethod.latin.uix.suggestionStyleAlternative
 import org.futo.inputmethod.latin.uix.suggestionStylePrimary
@@ -232,25 +228,13 @@ val SwipeMenu = UserSettingsMenu(
             default = {false},
         ),
 
-        // KASROZ is primarily for English and the menu isn't translated, so it's hidden if user
-        // doesn't have English layout
-        UserSetting(R.string.swipe_settings_kasroz, subtitle = R.string.swipe_settings_kasroz_subtitle, visibilityCheck = {
-            englishSubtypes().isNotEmpty()
-        }, appearInSearchIfVisibilityCheckFailed = false) {
-            val nav = LocalNavController.current
-            NavigationItem(
-                stringResource(R.string.swipe_settings_kasroz),
-                subtitle = stringResource(R.string.swipe_settings_kasroz_subtitle),
-                style = NavigationItemStyle.Misc,
-                navigate = {
-                    nav?.navigate("kasroz")
-                }
-            )
-        },
-
+        // The options below are only for developers. KASROZ is still in the layout list of English,
+        // and its page still opens from FUTO's futo-keyboard://kasroz link.
         UserSetting(
             name = R.string.swipe_settings_suggest_mode,
-            searchTags = R.string.swipe_settings_suggest_mode_tags
+            searchTags = R.string.swipe_settings_suggest_mode_tags,
+            visibilityCheck = { useDataStoreValue(IS_DEVELOPER) },
+            appearInSearchIfVisibilityCheckFailed = false
         ) {
             val alt1 = stringResource(R.string.swipe_settings_suggest_mode_alternative_word_1)
             val alt2 = stringResource(R.string.swipe_settings_suggest_mode_alternative_word_2)
@@ -274,36 +258,19 @@ val SwipeMenu = UserSettingsMenu(
             )
         },
 
-        userSettingDecorationOnly {
-            ScreenTitle(stringResource(R.string.swipe_settings_miscellaneous_title))
-        },
-
-        userSettingNavigationItem(
-            title = R.string.swipe_settings_configure_shortcuts,
-            subtitle = R.string.swipe_settings_configure_shortcuts_subtitle,
-            navigateTo = LongPressMenu.navPath,
-            style = NavigationItemStyle.Misc
-        ).copy(appearsInSearch=false),
-
-        userSettingDecorationOnly {
+        // Stays visible for anyone who already uses it, so that they can turn it off
+        UserSetting(
+            name = R.string.swipe_settings_use_old_swipe,
+            visibilityCheck = { useDataStoreValue(IS_DEVELOPER) || useDataStoreValue(LegacySwipeSetting) },
+            appearInSearchIfVisibilityCheckFailed = false
+        ) {
             val useLegacy = useDataStoreValue(LegacySwipeSetting)
-            val showUseLegacy = remember { mutableStateOf(useLegacy) }
-
-            Spacer(Modifier.height(8.dp))
-            if(!showUseLegacy.value) {
-                TextButton(onClick = {
-                    showUseLegacy.value = true
-                }) {
-                    Text(stringResource(R.string.swipe_settings_show_unsupported))
-                }
-            } else {
-                SettingToggleDataStore(
-                    title = stringResource(R.string.swipe_settings_use_old_swipe),
-                    subtitle = stringResource(
-                        if(useLegacy) R.string.swipe_settings_use_old_swipe_subtitle else R.string.swipe_settings_use_old_swipe_subtitle_short),
-                    setting = LegacySwipeSetting
-                )
-            }
+            SettingToggleDataStore(
+                title = stringResource(R.string.swipe_settings_use_old_swipe),
+                subtitle = stringResource(
+                    if(useLegacy) R.string.swipe_settings_use_old_swipe_subtitle else R.string.swipe_settings_use_old_swipe_subtitle_short),
+                setting = LegacySwipeSetting
+            )
         },
     )
 )

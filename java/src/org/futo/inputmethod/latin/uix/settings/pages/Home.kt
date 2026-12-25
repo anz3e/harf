@@ -29,6 +29,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
+import org.futo.inputmethod.engine.IMESettingsMenu
 import org.futo.inputmethod.latin.ATLCompat
 import org.futo.inputmethod.latin.BuildConfig
 import org.futo.inputmethod.latin.R
@@ -44,9 +45,9 @@ import org.futo.inputmethod.latin.uix.settings.render
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
 import org.futo.inputmethod.latin.uix.settings.userSettingDecorationOnly
 import org.futo.inputmethod.latin.uix.settings.userSettingNavigationItem
+import org.futo.inputmethod.latin.uix.settings.userSettingSection
 import org.futo.inputmethod.latin.uix.theme.Typography
-import org.futo.inputmethod.updates.ConditionalMigrateUpdateNotice
-import org.futo.inputmethod.updates.openManualUpdateCheck
+import org.futo.inputmethod.updates.openHarfReleases
 
 val HomeScreenLite = UserSettingsMenu(
     title = R.string.settings_home_title,
@@ -70,41 +71,81 @@ val HomeScreenLite = UserSettingsMenu(
         },
 
         userSettingNavigationItem(
-            title = R.string.settings_check_for_updates_manually,
-            style = NavigationItemStyle.Misc,
-            navigate = { nav -> nav.context.openManualUpdateCheck() }
-        ),
-
-        userSettingNavigationItem(
             title = R.string.language_settings_title,
+            subtitle = R.string.harf_home_languages_subtitle,
             style = NavigationItemStyle.HomePrimary,
             navigateTo = "languages",
             icon = R.drawable.globe
         ),
 
+        // Only for Chinese and Japanese
         userSettingNavigationItem(
-            title = R.string.settings_keyboard_typing_title,
+            title = R.string.language_specific_settings_title,
+            style = NavigationItemStyle.HomePrimary,
+            navigateTo = "ime",
+            icon = R.drawable.settings
+        ).copy(
+            visibilityCheck = { IMESettingsMenu.visibilityCheck!!() },
+            appearInSearchIfVisibilityCheckFailed = false
+        ),
+
+        userSettingSection(R.string.harf_home_section_typing),
+
+        userSettingNavigationItem(
+            title = R.string.keyboard_settings_title,
+            subtitle = R.string.harf_home_layout_subtitle,
             style = NavigationItemStyle.HomeSecondary,
-            navigateTo = "keyboardAndTyping",
+            navigateTo = "keyboard",
+            icon = R.drawable.maximize
+        ),
+
+        userSettingNavigationItem(
+            title = R.string.harf_keys_title,
+            subtitle = R.string.harf_home_keys_subtitle,
+            style = NavigationItemStyle.HomeSecondary,
+            navigateTo = "keys",
             icon = R.drawable.keyboard
         ),
 
         userSettingNavigationItem(
-            title = SwipeMenu.title,
-            style = NavigationItemStyle.HomePrimary,
-            navigateTo = SwipeMenu.navPath,
-            icon = R.drawable.swipe_icon
-        ),
-
-        userSettingNavigationItem(
             title = R.string.prediction_settings_title,
-            style = NavigationItemStyle.HomeTertiary,
-            navigateTo = PredictiveTextMenu.navPath,
+            subtitle = R.string.harf_home_suggestions_subtitle,
+            style = NavigationItemStyle.HomeSecondary,
+            navigateTo = "predictiveText",
             icon = R.drawable.text_prediction
         ),
 
+        userSettingNavigationItem(
+            title = R.string.swipe_settings_title,
+            subtitle = R.string.harf_home_swipe_subtitle,
+            style = NavigationItemStyle.HomeSecondary,
+            navigateTo = "swipe",
+            icon = R.drawable.swipe_icon
+        ),
+
+        userSettingSection(R.string.harf_home_section_look),
+
+        userSettingNavigationItem(
+            title = R.string.theme_settings_title,
+            subtitle = R.string.harf_home_theme_subtitle,
+            style = NavigationItemStyle.HomeTertiary,
+            navigateTo = "themes",
+            icon = R.drawable.themes
+        ),
+
+        userSettingNavigationItem(
+            title = R.string.action_settings_title,
+            subtitle = R.string.harf_home_toolbar_subtitle,
+            style = NavigationItemStyle.HomeTertiary,
+            navigateTo = "actions",
+            icon = R.drawable.more_horizontal
+        ),
+
+        userSettingSection(R.string.harf_home_section_voice),
+
         UserSetting(
-            name = R.string.voice_input_settings_title
+            name = R.string.voice_input_settings_title,
+            subtitle = R.string.harf_home_voice_subtitle
         ) {
             val navController = LocalNavController.current
             val useExternal = useDataStoreValue(USE_SYSTEM_VOICE_INPUT)
@@ -116,25 +157,15 @@ val HomeScreenLite = UserSettingsMenu(
                 style = NavigationItemStyle.HomePrimary,
                 subtitle = if(useExternal && name != null) {
                     stringResource(R.string.voice_input_settings_builtin_disabled_notice2, name)
-                } else { null },
-                navigate = { navController!!.navigate(VoiceInputMenu.navPath) },
+                } else {
+                    stringResource(R.string.harf_home_voice_subtitle)
+                },
+                navigate = { navController!!.navigate("voiceInput") },
                 icon = painterResource(R.drawable.mic_fill)
             )
         },
 
-        userSettingNavigationItem(
-            title = R.string.action_settings_title,
-            style = NavigationItemStyle.HomeSecondary,
-            navigateTo = "actions",
-            icon = R.drawable.smile
-        ),
-
-        userSettingNavigationItem(
-            title = R.string.theme_settings_title,
-            style = NavigationItemStyle.HomeTertiary,
-            navigateTo = "themes",
-            icon = R.drawable.themes
-        ),
+        userSettingSection(R.string.harf_home_section_about),
 
         //if(!isPaid) {
         userSettingNavigationItem(
@@ -148,10 +179,47 @@ val HomeScreenLite = UserSettingsMenu(
         //}
 
         userSettingNavigationItem(
+            title = R.string.harf_whats_new_title,
+            subtitle = R.string.harf_whats_new_subtitle,
+            style = NavigationItemStyle.HomeSecondary,
+            navigateTo = "whatsNew",
+            icon = R.drawable.activity
+        ).copy(searchTagList = listOf(R.string.harf_whats_new_tags)),
+
+        UserSetting(
+            name = R.string.harf_updates_title,
+            searchTags = R.string.harf_updates_tags
+        ) {
+            val context = LocalContext.current
+            NavigationItem(
+                title = stringResource(R.string.harf_updates_title),
+                subtitle = stringResource(R.string.harf_updates_subtitle, BuildConfig.VERSION_NAME),
+                style = NavigationItemStyle.HomeSecondary,
+                navigate = { context.openHarfReleases() },
+                icon = painterResource(R.drawable.external_link)
+            )
+        },
+
+        userSettingNavigationItem(
+            title = R.string.misc_settings_title,
+            subtitle = R.string.harf_home_backup_subtitle,
+            style = NavigationItemStyle.HomeSecondary,
+            navigateTo = "misc",
+            icon = R.drawable.copy
+        ),
+
+        userSettingNavigationItem(
             title = R.string.help_menu_title,
             style = NavigationItemStyle.HomeSecondary,
             navigateTo = "help",
             icon = R.drawable.help_circle
+        ),
+
+        userSettingNavigationItem(
+            title = R.string.credits_menu_title,
+            style = NavigationItemStyle.HomeSecondary,
+            navigateTo = "credits",
+            icon = R.drawable.file_text
         ),
 
         //if(isDeveloper || LocalInspectionMode.current) {
@@ -164,18 +232,6 @@ val HomeScreenLite = UserSettingsMenu(
             useDataStoreValue(IS_DEVELOPER) == true || LocalInspectionMode.current
         }),
         //}
-
-        userSettingNavigationItem(
-            title = R.string.misc_settings_title,
-            style = NavigationItemStyle.MiscNoArrow,
-            navigateTo = "misc",
-        ),
-
-        userSettingNavigationItem(
-            title = R.string.credits_menu_title,
-            style = NavigationItemStyle.MiscNoArrow,
-            navigateTo = "credits",
-        ),
     )
 )
 
@@ -184,7 +240,6 @@ val HomeScreenLite = UserSettingsMenu(
 fun HomeScreen(navController: NavHostController = rememberNavController()) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
-    val isDeveloper = useDataStoreValue(IS_DEVELOPER)
     val isPaid = useDataStoreValue(IS_ALREADY_PAID)
 
     Column {
@@ -211,7 +266,7 @@ fun HomeScreen(navController: NavHostController = rememberNavController()) {
                 }
             }
 
-            ConditionalMigrateUpdateNotice()
+            ConditionalWhatsNewCard(navController)
             ConditionalUnpaidNoticeWithNav(navController)
 
             HomeScreenLite.render(showTitle = false)

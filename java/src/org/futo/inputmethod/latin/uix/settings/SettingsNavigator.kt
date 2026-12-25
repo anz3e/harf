@@ -36,12 +36,16 @@ import org.futo.inputmethod.latin.uix.settings.pages.DevLayoutList
 import org.futo.inputmethod.latin.uix.settings.pages.DevPaletteScreen
 import org.futo.inputmethod.latin.uix.settings.pages.DevThemeImportScreen
 import org.futo.inputmethod.latin.uix.settings.pages.DeveloperScreen
+import org.futo.inputmethod.latin.uix.settings.pages.HarfEmojiWordsScreen
+import org.futo.inputmethod.latin.uix.settings.pages.HarfLayoutStyleScreen
 import org.futo.inputmethod.latin.uix.settings.pages.HelpMenu
 import org.futo.inputmethod.latin.uix.settings.pages.HomeScreen
 import org.futo.inputmethod.latin.uix.settings.pages.HomeScreenLite
 import org.futo.inputmethod.latin.uix.settings.pages.KASROZMenu
-import org.futo.inputmethod.latin.uix.settings.pages.KeyboardAndTypingScreen
 import org.futo.inputmethod.latin.uix.settings.pages.KeyboardSettingsMenu
+import org.futo.inputmethod.latin.uix.settings.pages.KeysSettingsMenu
+import org.futo.inputmethod.latin.uix.settings.pages.LanguageFilesMenu
+import org.futo.inputmethod.latin.uix.settings.pages.LanguageScreen
 import org.futo.inputmethod.latin.uix.settings.pages.LanguageSettingsLite
 import org.futo.inputmethod.latin.uix.settings.pages.LanguagesScreen
 import org.futo.inputmethod.latin.uix.settings.pages.LearnTypingStyleScreen
@@ -58,10 +62,12 @@ import org.futo.inputmethod.latin.uix.settings.pages.SearchScreen
 import org.futo.inputmethod.latin.uix.settings.pages.SelectLanguageScreen
 import org.futo.inputmethod.latin.uix.settings.pages.SelectLayoutsScreen
 import org.futo.inputmethod.latin.uix.settings.pages.SwipeMenu
-import org.futo.inputmethod.latin.uix.settings.pages.TypingSettingsMenu
 import org.futo.inputmethod.latin.uix.settings.pages.VoiceInputMenu
+import org.futo.inputmethod.latin.uix.settings.pages.VoiceInputMoreMenu
+import org.futo.inputmethod.latin.uix.settings.pages.WhatsNewScreen
 import org.futo.inputmethod.latin.uix.settings.pages.addModelManagerNavigation
 import org.futo.inputmethod.latin.uix.settings.pages.buggyeditors.BuggyTextEditVariations
+import org.futo.inputmethod.latin.uix.settings.pages.modelmanager.ModelListScreen
 import org.futo.inputmethod.latin.uix.settings.pages.pdict.ConfirmDeleteExtraDictFileDialog
 import org.futo.inputmethod.latin.uix.settings.pages.pdict.PersonalDictionaryLanguageList
 import org.futo.inputmethod.latin.uix.settings.pages.pdict.PersonalDictionaryLanguageListForLocale
@@ -84,7 +90,9 @@ fun NavHostController.navigateToInfo(title: String, body: String) {
 object Route {
     @Serializable data class Error(val title: String, val body: String)
     @Serializable data class Info(val title: String, val body: String)
-    @Serializable data class AddLayout(val lang: String)
+    @Serializable data class Language(val key: String)
+    @Serializable data class LanguageModels(val language: String)
+    @Serializable data class AddLayout(val lang: String, val fromLanguagePage: Boolean = false)
     @Serializable data class PersonalDictList(val lang: String?)
     @Serializable data class PersonalDictWord(val lang: String?, val word: String?)
     @Serializable data class PersonalDictDelete(val dict: String)
@@ -98,15 +106,17 @@ object Route {
 val SettingsMenus = listOf(
     HomeScreenLite,
     LanguageSettingsLite,
+    LanguageFilesMenu,
     KeyboardSettingsMenu,
     NumberRowSettingMenu,
-    TypingSettingsMenu,
     ResizeMenuLite,
+    KeysSettingsMenu,
     LongPressMenu,
-    SwipeMenu,
     PredictiveTextMenu,
     BlacklistScreenLite,
+    SwipeMenu,
     VoiceInputMenu,
+    VoiceInputMoreMenu,
     ActionsScreen,
     HelpMenu,
     MiscMenu,
@@ -139,7 +149,9 @@ fun SettingsNavigator(
             popExitTransition = { ExitTransition.None }
         ) {
             with(NavGraphBuilderWrapper(this)) {
-                composable<Route.AddLayout> { SelectLayoutsScreen(nav, it.lang.toLocale()) }
+                composable<Route.AddLayout> { SelectLayoutsScreen(nav, it.lang.toLocale(), it.fromLanguagePage) }
+                composable<Route.Language> { LanguageScreen(nav, it.key) }
+                composable<Route.LanguageModels> { ModelListScreen(nav, it.language) }
 
                 parent.composable<Route.PersonalDictList> {
                     val route = it.toRoute<Route.PersonalDictList>()
@@ -171,7 +183,6 @@ fun SettingsNavigator(
             SettingsMenus.forEach { menu ->
                 if(menu.registerNavPath) composable(menu.navPath) { UserSettingsMenuScreen(menu) }
             }
-            composable("keyboardAndTyping") { KeyboardAndTypingScreen(navController) }
             composable("resize") { ResizeScreen(navController) }
             composable("themes") { ThemeScreen(navController) }
             composable("developer") { DeveloperScreen(navController) }
@@ -186,11 +197,11 @@ fun SettingsNavigator(
             composable("payment") { PaymentScreen(navController) { navController.navigateUp() } }
             composable("paid") { PaymentThankYouScreen { navController.navigateUp() } }
             composable("credits") { CreditsScreen(navController) }
+            composable("harfEmojiWords") { HarfEmojiWordsScreen(navController) }
+            composable("harfLayoutStyle") { HarfLayoutStyleScreen(navController) }
+            composable("whatsNew") { WhatsNewScreen(navController) }
             composable("exportingcfg") { ExportingMenu(navController) }
             composable("kasroz") { KASROZMenu() }
-            dialog("update") {
-                UpdateDialog(navController = navController)
-            }
             dialog("alreadyPaid") {
                 AlreadyPaidDialog(navController = navController)
             }
