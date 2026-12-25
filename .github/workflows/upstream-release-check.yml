@@ -1,0 +1,69 @@
+name: Upstream release check
+
+# Once a month, looks for a newer stable FUTO Keyboard release than the one Harf already
+# includes, and opens one issue for it. It changes nothing else. See FORK.md, "When to pull".
+# GitHub pauses scheduled workflows in a public repository after 60 days without activity;
+# run it by hand from the Actions tab to check at any time.
+
+on:
+  schedule:
+    - cron: '17 6 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-release-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      UPSTREAM: https://github.com/futo-org/android-keyboard.git
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compare with the newest stable upstream release
+        run: |
+          set -euo pipefail
+
+          # Stable releases are plain version numbers. Anything with a suffix (rc, beta, dev) is skipped.
+          tags="$(git ls-remote --tags --refs "$UPSTREAM" | awk '{sub("refs/tags/", "", $2); print $2}' \
+            | grep -E '^v?[0-9]+(\.[0-9]+)+$' || true)"
+          if [ -z "$tags" ]; then
+            echo "::error::Found no release tags at $UPSTREAM. Has upstream moved or changed its tag names?"
+            exit 1
+          fi
+          latest="$(echo "$tags" | sed -E 's/^(v?)(.*)$/\2 \1\2/' | sort -V | tail -n 1 | awk '{print $2}')"
+          echo "Newest stable upstream release: $latest"
+
+          git fetch --quiet --no-tags "$UPSTREAM" "refs/tags/$latest"
+          commit="$(git rev-parse 'FETCH_HEAD^{commit}')"
+
+          # Harf already has it if any of Harf's branches contains that commit.
+          for branch in $(git for-each-ref --format='%(refname)' refs/remotes/origin); do
+            if git merge-base --is-ancestor "$commit" "$branch"; then
+              echo "Harf already includes $latest (${branch#refs/remotes/origin/}). Nothing to do."
+              exit 0
+            fi
+          done
+
+          title="FUTO Keyboard $latest is out"
+          if gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" --jq '.[].title' \
+              | grep -Fxq "$title"; then
+            echo "There is already an issue for $latest."
+            exit 0
+          fi
+
+          body="$(printf '%s\n' \
+            "FUTO has released Keyboard $latest, which Harf doesn't include yet." \
+            "" \
+            "Pull it as its own Harf build with no new features (FORK.md, \"When to pull\")." \
+            "Run tools/sync-upstream.sh to start.")"
+          gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -f body="$body" --jq '.html_url'
