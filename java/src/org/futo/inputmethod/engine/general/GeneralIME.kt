@@ -318,7 +318,6 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         helper.requestCursorUpdate()
 
         val cursorBefore = inputLogic.mConnection.mExpectedSelStart
-        val wasComposing = inputLogic.mWordComposer.isComposingWord
 
         val inputTransaction = when (event.eventType) {
             Event.EVENT_TYPE_INPUT_KEYPRESS,
@@ -411,11 +410,6 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
             }
 
             updateSuggestions(inputStyle)
-
-            if(inputStyle == SuggestedWords.INPUT_STYLE_TYPING
-                && wasComposing && !inputLogic.mWordComposer.isComposingWord) {
-                clearStripIfPredictionsAreLate()
-            }
         }
     }
 
@@ -467,7 +461,6 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
             if(sequenceNumber < sequenceId.get() && inputStyle != SuggestedWords.INPUT_STYLE_TAIL_BATCH) {
                 return
             }
-            shownSequenceId = sequenceNumber
             showSuggestionStrip(words)
         }
         when(inputStyle) {
@@ -497,9 +490,8 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         }
     }
 
-    /** Guards [shownSequenceId] and what the strip shows, as results come from another thread. */
+    /** Guards what the strip shows, as results come from another thread. */
     private val stripLock = Any()
-    private var shownSequenceId = 0
 
     /** Makes sure that no suggestions requested before now show up anymore. */
     private fun discardPendingSuggestions() {
@@ -520,27 +512,6 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         synchronized(stripLock) { discardPendingSuggestions() }
         // Space no longer autocorrects anything, so TalkBack shouldn't announce it.
         AccessibilityUtils.getInstance().setAutoCorrection(SuggestedWords.getEmptyInstance())
-    }
-
-    private var lateStripJob: Job? = null
-
-    /**
-     * Next-word predictions normally replace the finished word's suggestions right away. When
-     * they take long, don't leave those up: it looks like the space didn't register, and tapping
-     * one would add the word a second time.
-     */
-    private fun clearStripIfPredictionsAreLate() {
-        val seqId = sequenceId.get()
-        lateStripJob?.cancel()
-        lateStripJob = helper.lifecycleScope.launch {
-            delay(LATE_PREDICTIONS_MS)
-            synchronized(stripLock) {
-                if(sequenceId.get() == seqId && shownSequenceId < seqId
-                    && sequenceIdCompleted.get() < seqId) {
-                    setNeutralSuggestionStrip()
-                }
-            }
-        }
     }
 
     private fun appendedSuggestion(text: String, kind: Int, index: Int = 0) = SuggestedWordInfo(
@@ -959,6 +930,5 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         @OptIn(ExperimentalCoroutinesApi::class)
         val dictionaryScope = Dispatchers.Default.limitedParallelism(1)
 
-        private const val LATE_PREDICTIONS_MS = 250L
     }
 }

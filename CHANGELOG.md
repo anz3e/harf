@@ -27,7 +27,7 @@ All notable changes to Harf Keyboard are documented here.
 
 ### Fixed
 - The number row switch now works on harf layouts.
-- Old suggestions could stay on the strip after a word was finished, and tapping one added the word twice.
+- A late result could put a finished word's old suggestions back on the strip.
 - Copied clips could stay hidden after pressing Send.
 
 ## [0.37-urdu3] - 2026-12-25
