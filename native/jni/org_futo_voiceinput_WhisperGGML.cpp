@@ -1,6 +1,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <algorithm>
 #include <jni.h>
 #include <bits/sysconf.h>
 #include "ggml/whisper.h"
@@ -98,7 +99,13 @@ static jstring WhisperGGML_infer(JNIEnv *env, jobject instance, jlong handle, jf
     wparams.max_tokens = 256;
     wparams.n_threads = (int)num_procs;
 
-    wparams.audio_ctx = std::max(160, std::min(1500, (int)ceil((double)num_samples / (double)(320.0)) + 32));
+    // A short audio window is only safe with models trained for it (FUTO's ACFT models). Urdu
+    // fine-tunes are not, and repeat the whole sentence, so give Urdu a wider window.
+    const bool is_urdu = std::find(allowed_languages.begin(), allowed_languages.end(),
+                                   whisper_lang_id("ur")) != allowed_languages.end();
+    const int audio_frames = (int)ceil((double)num_samples / (double)(320.0));
+    wparams.audio_ctx = is_urdu ? std::max(768, std::min(1500, audio_frames + 256))
+                                : std::max(160, std::min(1500, audio_frames + 32));
     wparams.temperature_inc = 0.0f;
 
     // Replicates old tflite behavior
