@@ -820,6 +820,10 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         return codePoints;
     }
 
+    private static boolean isRomanUrdu(final Locale locale) {
+        return locale != null && "ur".equals(locale.getLanguage()) && "Latn".equalsIgnoreCase(locale.getScript());
+    }
+
     private void updateDictionaryGroupWeights() {
         int maxConfidence = 0;
         for(DictionaryGroup dictionaryGroup : mDictionaryGroups) {
@@ -832,7 +836,12 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
                 dictionaryGroup.mWeightForGesturingInLocale = DictionaryGroup.WEIGHT_FOR_MOST_PROBABLE_LANGUAGE;
             } else {
                 dictionaryGroup.mWeightForTypingInLocale = DictionaryGroup.WEIGHT_FOR_TYPING_IN_NOT_MOST_PROBABLE_LANGUAGE;
-                dictionaryGroup.mWeightForGesturingInLocale = DictionaryGroup.WEIGHT_FOR_GESTURING_IN_NOT_MOST_PROBABLE_LANGUAGE;
+                // Roman Urdu is typed mixed with English on the same layout, and many of its words also
+                // exist in the English dictionary, so English nearly always looks more probable. At the
+                // usual 0.3 swipe weight Roman Urdu could never win a swipe, so it gets the typing weight.
+                dictionaryGroup.mWeightForGesturingInLocale = isRomanUrdu(dictionaryGroup.mLocale)
+                        ? DictionaryGroup.WEIGHT_FOR_TYPING_IN_NOT_MOST_PROBABLE_LANGUAGE
+                        : DictionaryGroup.WEIGHT_FOR_GESTURING_IN_NOT_MOST_PROBABLE_LANGUAGE;
             }
         }
     }

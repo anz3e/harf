@@ -91,6 +91,7 @@ Flick mapping on the period key: **tap** commits `.` / `۔`, **drag left** commi
 | `java/src/org/futo/inputmethod/latin/uix/actions/VoiceInputAction.kt` | for `ur_Latn`, partial voice results go through `UrduTransliteration.toRoman` and the final result through `UrduRomanConverter` (the Urdu model's converter, falling back to the table), before `ModelOutputSanitizer.sanitize()` (so auto-cap/spacing apply); announces the sanitized text |
 | `java/src/org/futo/inputmethod/latin/xlm/UrduRomanConverter.kt`, `utils/UrduRomanText.kt` | loads the model chosen for `ur` only if it has `opt_ur_to_latn_convert_v1`, closes it after 60 s without dictation, converts one clause (at most 20 words) at a time, and rejects answers whose word count doesn't fit the input |
 | `native/jni/org_futo_inputmethod_latin_xlm_LanguageModel.cpp` | `convertUrduToRomanNative`: greedy decode of `<s> <XUR> urdu▁ <XRO>` until `</s>`, with control and `<X..>`/`<CHAR_..>` tokens banned; the partial word is read per code point, and `CharToToken` maps a-z plus any `<CHAR_x>` token the model has for a non-ASCII key (`opt_ur_arab_char_tokens_v1`), with long-press forms folded to their base key (`آ→ا`, `ؤ→و`, `ۂ ۃ ة→ہ`, `ۓ→ے`) as in training |
+| `java/src/org/futo/inputmethod/latin/DictionaryFacilitatorImpl.java` | `updateDictionaryGroupWeights()`: a `ur_Latn` group that is not the most probable language gets the typing weight (0.8) for swipe instead of 0.3, so Roman Urdu can win swipes when English shares the layout |
 | `java/src/org/futo/inputmethod/latin/xlm/LanguageModelFacilitator.kt` | the non-QWERTY gate also accepts an all-Urdu-script layout when the primary locale is `ur` |
 | `native/jni/src/ggml/LanguageModel.cpp` | the load-failure paths no longer free the model and context before `delete adapter` (the destructor already does; it was a double free) |
 | `java/src/org/futo/inputmethod/latin/uix/BasicThemeProvider.kt` | `KeyHintsSetting` default `true` (was `false`): the SwiftKey layouts keep digits and symbols as `moreKeys`, and `LayoutEngine` only draws them as hints when this is on |
@@ -220,6 +221,7 @@ Run this on the emulator or the phone after any rebuild or upstream merge.
 - [ ] Enter long-press shows the emoji action.
 - [ ] No `INTERNET` permission in the built APK.
 - [ ] With the Urdu model (`harf_ur_v1.gguf`) set for Urdu: typing on Harf Urdu shows model corrections for a misspelt word (for example `کیسء`), and Roman Urdu typing still works.
+- [ ] With English and Urdu (Latin) on one layout, swiping a Roman Urdu word from your dictionary (for example `kya`) offers it, and English swipes still work.
 - [ ] Voice input with Urdu (Latin) active comes out as Roman Urdu, and with no Urdu model set it still uses the word table.
 
 ## 7. Parked work and notes for the next agent
