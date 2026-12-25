@@ -490,7 +490,7 @@ class Run:
         return f"typing works, symbol page gives {symbol!r}"
 
     def number_row(self):
-        self.tap_settings(r"^Layout$", r"^Number row", r"^Show number row")
+        self.tap_settings(r"^Layout$", r"^Show number row", r"^Show number row")
         self.reset()
         self.d.wait(2)
         self.shot("keyboard with number row")
