@@ -193,3 +193,7 @@ up to commit d847619a2b48945465f840b8d81644fa455cc115.
 
 
 Includes Dictionaries © Lexiteria LLC.  Used by permission.
+
+
+Voice language detector: Whisper tiny, Copyright (c) 2022 OpenAI, MIT License; quantized by the
+whisper.cpp project (Copyright (c) 2023-2026 The ggml authors, MIT License).

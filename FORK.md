@@ -44,6 +44,23 @@ Paths are relative to the repo root.
 | `.github/workflows/release.yml` | builds a signed `assembleUnstableRelease` APK on a `v*` tag and publishes it as a GitHub release; signing comes only from repository secrets | automatic releases without the PC |
 | `java/src/.../credits/ThirdPartyList.kt`, `License.kt` | adds a "FUTO Swipe" entry ("Swipe typing powered by FUTO Swipe") at the top of Credits, showing the full FUTO Model Weights License 1.0 read from `java/assets/futo-swipe/LICENSE.md` | the swipe weights' license requires a visible notice to end users before the app is shared; keep it if you touch Credits |
 
+### Added in 0.37-urdu4
+
+| File | Change | Why |
+|---|---|---|
+| `latin/utils/QuickMath.kt`, `DateWords.kt`, `InputLogic.java`, `ActionBar.kt` | maths answers and dates on the strip; emoji picks keep the strip until a new word | typing features |
+| `latin/uix/StripAnimatedText.kt`, `latin/utils/LetterMorph.kt` | letters shared by the old and new suggestion glide to their places; joined scripts and emoji fade whole | Samsung-like strip, behind a switch |
+| `latin/utils/EmojiLearning.kt`, `EmojiEdits.kt`, `uix/settings/pages/HarfEmojiWords.kt` | editable word-to-emoji list, learning from picks | never learns in password or incognito fields |
+| `latin/ContactNames.kt`, `ContactsBinaryDictionary.java`, `java/AndroidManifest.xml` | contact names, off by default, `READ_CONTACTS` | one gate, `ContactNames.isAllowed`, guards every read |
+| `assets/layouts/Harf/harf_gboard_*`, `harf_samsung_*`, `uix/settings/pages/HarfLayoutStyle.kt`, `theme/presets/HarfAdaptive.kt` | two more keyboard styles (own icons and colours) and the default theme. New layout options: `harfNumbers`, `baseFirstInMoreKeys`, `moreKeyMode: LettersAndActions`. With the number row on, the letters drop their digits (Q shows `%`) | |
+| `latin/utils/VoiceLanguageRouter.kt`, `voiceinput-shared/.../MultiModelRunner.kt` (`LanguageRouting`), `tools/fetch-lang-detector.sh` | with English and Urdu on one keyboard, a Whisper tiny detector plus the built-in English model's confidence picks the voice model per recording | the two thresholds were measured with exactly these model files; run the fetch script before building |
+| `native/jni/org_futo_voiceinput_WhisperGGML.cpp`, `src/ggml/whisper.{h,cpp}` | `detectLanguagesNative`, `getConfidenceNative`; frees the audio buffer after each dictation | |
+| `updates/` | FUTO's update check removed; the button opens harf's releases page | harf has no `INTERNET` permission |
+| `.github/workflows/emulator.yml`, `tools/emulator-test/` | on push to `claude/harf-emulator`: unit tests, debug APK and typing checks with screenshots on a virtual phone | testing without a device |
+| `.github/workflows/upstream-release-check.yml` (on `master`) | monthly check for a newer stable FUTO release, opens an issue | see "When to pull" |
+
+The harf bottom row is now `123` 10%, emoji 10%, `,` 10%, space 45%, `.` 10%, enter 15%.
+
 ### Layouts (`java/assets/layouts`, vendored)
 
 | File | Purpose |
@@ -128,6 +145,17 @@ clone gives 132-byte pointer files and swipe typing silently dies. If you ever r
 install `git-lfs` or re-download them from `https://huggingface.co/futo-org/futo-swipe`.
 
 ## 3. Updating from upstream
+
+### When to pull
+
+- Pull each FUTO stable release as its own harf build, with no new harf features in it.
+- Pull early only for a crash, a security or privacy problem, or a bug the owner is hitting.
+- Leave unreleased upstream commits alone.
+
+A monthly job on `master` (`upstream-release-check.yml`) opens an issue when there is a stable
+release harf doesn't include. harf is on upstream `0e47cdaf` (2026-12-13, past 0.1.30).
+
+### How
 
 Use `tools/sync-upstream.sh`. It is deliberately semi-automatic: it fetches upstream, shows you
 what upstream changed in the files this fork touches, and only then merges. It will not paper over
@@ -322,8 +350,6 @@ Fix plan when revisited (not built):
 - **Shift-key drag for selection**: shift + spacebar drag already selects
   (`GeneralIME.onMovePointer` sets `select` from the shift state). Dragging the shift key itself
   is not wired. Parked.
-- **Always-uppercase key labels** (iOS style): needs a settings key (default off), applied when
-  key labels are built, only A-Z, codes still follow real shift. Discussed, not built.
 - **Urdu transformer LM**: none exists publicly for FUTO's KeyboardLM format (as of 2026-12).
   General Urdu GGUF LLMs are not compatible (need `keyboardlm.*` metadata, 15008-token
   SentencePiece with 300 reserved ids, ~36M Llama). Community pipelines exist

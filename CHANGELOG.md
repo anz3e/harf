@@ -4,6 +4,34 @@ All notable changes to Harf Keyboard are documented here.
 
 ## [Unreleased]
 
+## [0.37-urdu4] - 2026-12-26
+
+### Added
+- **Emoji taps add up:** the emoji box and the suggestions stay until you start a new word. The first tap replaces the word, later taps add more.
+- **Your emoji words:** settings has a list of words and their emojis that you can edit, with jaan, janeman, paali and pyari added. It also learns from your picks, never in password or incognito fields, and offers an emoji after fewer letters the more you pick it.
+- **Quick maths:** typing "=" after a sum shows the answer; tapping it appends it.
+- **Day and date:** aaj and today offer today's date; kal offers yesterday and tomorrow.
+- **Contact names** in suggestions, off until you turn it on. Names stay on the phone.
+- **Letter animation** on the suggestion strip, with a switch.
+- **Fraction and raised numbers** on long-press, and a switch for capital key labels.
+- **Gboard-style and Samsung-style layouts**, picked from a preview at first setup or later in settings.
+- **Harf Adaptive theme**, light and dark, and the new default.
+- **Voice in two languages:** with English and Urdu mixed on one keyboard and an Urdu voice model imported, each recording goes to the English or the Urdu model. A recording that mixes both languages still comes out from one model.
+- **What's new** screen, and a **Check for updates** button that opens this repository's releases page.
+- A note on the Payment screen that payments go to FUTO.
+
+### Changed
+- **Settings** are regrouped, with a simpler Languages screen and one "Autocorrect strength" slider.
+- **Harf bottom row:** 123, emoji, comma, space, period, enter.
+- FUTO's update check is removed. harf still has no internet permission.
+
+### Fixed
+- The number row switch now works on harf layouts.
+- Old suggestions could stay on the strip after a word was finished, and tapping one added the word twice.
+- Copied clips could stay hidden after pressing Send.
+
+## [0.37-urdu3] - 2026-12-25
+
 ### Added
 - **Urdu transformer model support:** an Urdu model chosen in Languages & Models now reads taps on the Urdu-script layout (models with `opt_ur_arab_char_tokens_v1`), so Nastaliq typing gets the same model autocorrect and predictions as Roman Urdu. Older models ignore those taps as before.
 - **Newest copy shown large:** the strip shows only the newest clip, on up to two lines, with any code, email or link found in it and a `+N` button that opens the clipboard list for older copies.
