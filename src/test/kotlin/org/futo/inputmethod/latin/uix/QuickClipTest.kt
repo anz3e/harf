@@ -139,4 +139,41 @@ class QuickClipTest {
         assertEquals("2:shot.png", state.imageClipId)
         assertEquals("shot.png", state.imageBackingFile)
     }
+
+    @Test
+    fun stripShowsNewestClipWholeAndCountsOlderOnes() {
+        val now = 1_000_000L
+        val state = QuickClip.buildStateFromCandidates(
+            candidates = listOf(
+                QuickClipCandidate("1:a", now - 30_000L, "first one"),
+                QuickClipCandidate("2:b", now - 20_000L, "second one"),
+                QuickClipCandidate("3:c", now - 10_000L, "the newest copy, shown in full"),
+            ),
+            now = now,
+            dismissedBefore = 0L,
+            dismissedIds = emptySet(),
+        )!!
+        val content = quickClipStripContent(state)
+        assertEquals("the newest copy, shown in full", content.main?.text)
+        assertEquals(2, content.olderCount)
+
+        val next = quickClipStripContent(state.withoutClip("3:c")!!)
+        assertEquals("second one", next.main?.text)
+        assertEquals(1, next.olderCount)
+    }
+
+    @Test
+    fun stripKeepsTheCodeFoundInASingleClip() {
+        val now = 1_000_000L
+        val state = QuickClip.buildStateFromCandidates(
+            candidates = listOf(QuickClipCandidate("1:msg", now - 5_000L, "Your code is 123456")),
+            now = now,
+            dismissedBefore = 0L,
+            dismissedIds = emptySet(),
+        )!!
+        val content = quickClipStripContent(state)
+        assertEquals("Your code is 123456", content.main?.text)
+        assertEquals(listOf("123456"), content.extracts.map { it.text })
+        assertEquals(0, content.olderCount)
+    }
 }

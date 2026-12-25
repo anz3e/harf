@@ -37,6 +37,8 @@ import org.futo.inputmethod.latin.uix.ENABLE_SOUND
 import org.futo.inputmethod.latin.uix.KeyboardManagerForAction
 import org.futo.inputmethod.latin.uix.PREFER_BLUETOOTH
 import org.futo.inputmethod.latin.uix.PersistentActionState
+import org.futo.inputmethod.latin.uix.URDU_VOICE_SCRIPT
+import org.futo.inputmethod.latin.uix.UrduVoiceScript
 import org.futo.inputmethod.latin.uix.ResourceHelper
 import org.futo.inputmethod.latin.uix.USE_PERSONAL_DICT
 import org.futo.inputmethod.latin.uix.USE_VAD_AUTOSTOP
@@ -47,6 +49,7 @@ import org.futo.inputmethod.latin.uix.settings.SettingsActivity
 import org.futo.inputmethod.latin.uix.utils.ModelOutputSanitizer
 import org.futo.inputmethod.latin.xlm.UserDictionaryObserver
 import org.futo.inputmethod.latin.xlm.UrduRomanConverter
+import org.futo.inputmethod.latin.xlm.UserRomanSpellings
 import org.futo.inputmethod.updates.openURI
 import org.futo.voiceinput.shared.ModelDoesNotExistException
 import org.futo.voiceinput.shared.RecognizerView
@@ -113,6 +116,8 @@ class VoiceInputPersistentState(val manager: KeyboardManagerForAction) : Persist
         userDictionaryObserver.unregister()
     }
 }
+
+private val OTHER_ARABIC_SCRIPT_LANGUAGES = setOf("ar", "fa", "ps", "sd", "ug", "ckb", "ks", "pa")
 
 private class VoiceInputActionWindow(
     val manager: KeyboardManagerForAction, val state: VoiceInputPersistentState,
@@ -265,17 +270,25 @@ private class VoiceInputActionWindow(
     }
 
     /**
-     * Voice dictation while the Latin Urdu subtype is active should come out as Roman Urdu,
-     * even though the multilingual Whisper model transcribes Urdu speech in Urdu script.
+     * The multilingual Whisper model writes Urdu speech in Urdu script. The voice setting says
+     * whether to keep it that way, always turn it into Roman Urdu, or go by the keyboard layout
+     * (Roman Urdu on the Latin Urdu one).
      */
-    private fun isRomanUrdu(): Boolean {
-        val locale = manager.getActiveLocales().firstOrNull() ?: return false
-        return locale.language == "ur" && locale.script == "Latn"
+    private fun isRomanUrdu(text: String): Boolean {
+        val locales = manager.getActiveLocales()
+        val locale = locales.firstOrNull() ?: return false
+        return when (context.getSetting(URDU_VOICE_SCRIPT)) {
+            UrduVoiceScript.Urdu.id -> false
+            // Leave Arabic, Persian and the other languages that share the script alone.
+            UrduVoiceScript.Roman.id -> locale.language !in OTHER_ARABIC_SCRIPT_LANGUAGES &&
+                text.any { it in '\u0600'..'\u06FF' }
+            else -> locale.language == "ur" && locale.script == "Latn"
+        }
     }
 
     /** Partial results change many times a second, so they use the quick word table. */
     private fun localiseOutput(text: String): String {
-        return if (isRomanUrdu()) {
+        return if (isRomanUrdu(text)) {
             org.futo.inputmethod.latin.utils.UrduTransliteration.toRoman(text)
         } else {
             text
@@ -284,11 +297,13 @@ private class VoiceInputActionWindow(
 
     /**
      * The final result goes through the Urdu model's converter when it has one, which knows far
-     * more words and spellings than the table. It falls back to the table by itself.
+     * more words and spellings than the table. It falls back to the table by itself. Words are
+     * then respelled the way the user's own Roman Urdu dictionary has them.
      */
     private suspend fun localiseFinalOutput(text: String): String {
-        return if (isRomanUrdu()) {
-            UrduRomanConverter.toRoman(context, manager.getLifecycleScope(), text)
+        return if (isRomanUrdu(text)) {
+            val roman = UrduRomanConverter.toRoman(context, manager.getLifecycleScope(), text)
+            UserRomanSpellings.apply(context, roman)
         } else {
             text
         }

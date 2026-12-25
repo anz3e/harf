@@ -14,6 +14,8 @@ import org.futo.inputmethod.latin.uix.CAN_EXPAND_SPACE
 import org.futo.inputmethod.latin.uix.DISALLOW_SYMBOLS
 import org.futo.inputmethod.latin.uix.ENABLE_SOUND
 import org.futo.inputmethod.latin.uix.PREFER_BLUETOOTH
+import org.futo.inputmethod.latin.uix.URDU_VOICE_SCRIPT
+import org.futo.inputmethod.latin.uix.UrduVoiceScript
 import org.futo.inputmethod.latin.uix.SYSTEM_VOICE_INPUT_PACKAGE
 import org.futo.inputmethod.latin.uix.USE_PERSONAL_DICT
 import org.futo.inputmethod.latin.uix.USE_SYSTEM_VOICE_INPUT
@@ -130,6 +132,28 @@ val VoiceInputMenu = UserSettingsMenu(
             setting = VERBOSE_PROGRESS
         ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
          */
+
+        UserSetting(
+            name = R.string.voice_input_settings_urdu_script,
+        ) {
+            val script = useDataStore(URDU_VOICE_SCRIPT)
+            val res = LocalResources.current
+            val options = UrduVoiceScript.entries.toList()
+
+            DropDownPickerSettingItem(
+                stringResource(R.string.voice_input_settings_urdu_script),
+                options,
+                options.find { it.id == script.value } ?: UrduVoiceScript.FollowKeyboard,
+                { script.setValue(it.id) },
+                {
+                    res.getString(when (it) {
+                        UrduVoiceScript.FollowKeyboard -> R.string.voice_input_settings_urdu_script_keyboard
+                        UrduVoiceScript.Urdu -> R.string.voice_input_settings_urdu_script_urdu
+                        UrduVoiceScript.Roman -> R.string.voice_input_settings_urdu_script_roman
+                    })
+                }
+            )
+        }.copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
 
         userSettingToggleDataStore(
             title = R.string.voice_input_settings_use_personal_dict,

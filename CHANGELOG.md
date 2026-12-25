@@ -6,9 +6,16 @@ All notable changes to Harf Keyboard are documented here.
 
 ### Added
 - **Urdu transformer model support:** an Urdu model chosen in Languages & Models now reads taps on the Urdu-script layout (models with `opt_ur_arab_char_tokens_v1`), so Nastaliq typing gets the same model autocorrect and predictions as Roman Urdu. Older models ignore those taps as before.
+- **Newest copy shown large:** the strip shows only the newest clip, on up to two lines, with any code, email or link found in it and a `+N` button that opens the clipboard list for older copies.
+- **Urdu voice script setting:** Voice Input settings choose whether dictated Urdu comes out as the keyboard layout says, always in Urdu script, or always in Roman Urdu.
+- **Voice output in your spellings:** Roman Urdu voice results are respelled from the Roman Urdu dictionary you imported, read on the phone only.
+- **Emoji box on the right:** up to three tappable emojis, shown while the word is still being typed, with English and Roman Urdu words, ordered by what you pick.
+- **Arrow over password chips:** the arrow flips between password manager suggestions and the tools, including in an empty field.
+- **New app icon:** the letter ح, dark on cream in light mode and cream on dark in dark mode, with a themed-icon layer.
 - **Roman Urdu voice through the model:** with `ur_Latn` active, the final voice result is rewritten by the Urdu model's converter (`opt_ur_to_latn_convert_v1`) instead of the small word table. Partial results, and any clause the model can't handle, still use the table.
 
 ### Fixed
+- **Enter hid your other clips:** pressing Enter no longer hides copies that were still waiting to be pasted.
 - **Repeated sentences with Urdu-tuned voice models:** Urdu voice input now gives Whisper a wider audio window, so a model that was not trained for FUTO's short window no longer repeats what you said.
 - **Roman Urdu swipe with English on the same layout:** when English looked like the more likely language, Roman Urdu words got 0.3 weight for swipe (against 0.8 for tapping), so swipes almost always came out English. Roman Urdu now gets the tapping weight for swipe too.
 - **Crash on a model that fails to load:** `LlamaAdapter` freed the model and context twice when its tokenizer could not be read; it now frees them once.

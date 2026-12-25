@@ -188,6 +188,8 @@ fun InlineSuggestionView(inlineSuggestion: MutableState<View?>, leftBound: Int, 
             AndroidView(
                 factory = {
                     ViewCompat.setNestedScrollingEnabled(inlineSuggestion.value!!, true)
+                    // The same chip view comes back after the tools were shown over it.
+                    (inlineSuggestion.value!!.parent as? ViewGroup)?.removeView(inlineSuggestion.value!!)
                     inlineSuggestion.value!!
                 },
                 update = { view ->

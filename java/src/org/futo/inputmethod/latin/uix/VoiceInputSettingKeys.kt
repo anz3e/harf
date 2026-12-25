@@ -2,6 +2,7 @@ package org.futo.inputmethod.latin.uix
 
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 
 val ENABLE_SOUND = SettingsKey(
@@ -13,6 +14,18 @@ val VERBOSE_PROGRESS = SettingsKey(
     key = booleanPreferencesKey("verbose_progress"),
     default = false
 )
+
+/** Which script dictated Urdu comes out in, see [UrduVoiceScript]. */
+val URDU_VOICE_SCRIPT = SettingsKey(
+    key = stringPreferencesKey("urdu_voice_script"),
+    default = UrduVoiceScript.FollowKeyboard.id
+)
+
+enum class UrduVoiceScript(val id: String) {
+    FollowKeyboard("keyboard"),
+    Urdu("urdu"),
+    Roman("roman")
+}
 
 val ENABLE_ENGLISH = SettingsKey(
     key = booleanPreferencesKey("enable_english"),

@@ -873,6 +873,7 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
             lifecycleScope.launch {
                 withContext(Dispatchers.Default) {
                     useEmoji(suggestion.mWord)
+                    EmojiSuggester.recordPick(this@LatinIME, suggestion.mWord)
                 }
             }
         }

@@ -19,7 +19,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -35,6 +36,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -44,6 +46,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.futo.inputmethod.accessibility.AccessibilityUtils
@@ -166,13 +169,54 @@ fun QuickClipState?.filterIfDismissed(now: Long = System.currentTimeMillis()): Q
     }
 }
 
+/**
+ * What the strip shows for the recent copies: only the newest one, large, plus a count of the
+ * older ones. Keeping one clip on screen is what makes its text readable.
+ */
+internal data class QuickClipStripContent(
+    /** The newest copy's full text, null when the newest copy is only a picture. */
+    val main: QuickClipItem?,
+    /** Codes, emails and links found inside the newest copy. */
+    val extracts: List<QuickClipItem>,
+    val olderCount: Int,
+)
+
+internal fun quickClipStripContent(state: QuickClipState): QuickClipStripContent {
+    val newestId = state.texts.lastOrNull()?.clipId ?: state.imageClipId
+    val newest = state.texts.filter { it.clipId == newestId }
+    val main = newest.maxByOrNull { it.text.length }
+    val extracts = newest.filter { it !== main }
+        .sortedBy { if (it.kind == QuickClipKind.NumericCode) 0 else 1 }
+        .take(2)
+    val older = (state.texts.map { it.clipId } +
+            listOfNotNull(state.imageClipId.takeIf { it.isNotEmpty() }))
+        .distinct()
+        .count { it != newestId }
+    return QuickClipStripContent(main, extracts, older)
+}
+
+/** The text of a pill: the whole clip for the main one, so the strip can wrap it over two lines. */
+internal fun quickClipLabel(text: String, kind: QuickClipKind, sensitive: Boolean): String {
+    val flat = text.trim().take(200).replace(Regex("\\s+"), " ")
+    val shown = if (kind == QuickClipKind.Link) {
+        flat.removePrefix("https://").removePrefix("http://")
+    } else {
+        flat
+    }
+    return if (sensitive) "•".repeat(shown.length.coerceAtMost(24)) else shown
+}
+
+/** Up to this many characters fit on one line at the bigger size. */
+private const val QUICK_CLIP_ONE_LINE = 24
+
 @Composable
 private fun QuickClipPill(
-    icon: Painter,
+    icon: Painter?,
     contentDescription: String,
     text: String?,
     uri: Uri?,
     backingFile: String? = null,
+    modifier: Modifier = Modifier,
     onActivate: () -> Unit
 ) {
     val context = LocalContext.current
@@ -190,9 +234,9 @@ private fun QuickClipPill(
             null
         }
     }
-    Box(Modifier.fillMaxHeight().clickable {
+    Box(modifier.fillMaxHeight().clickable {
         onActivate()
-    }.padding(4.dp).clearAndSetSemantics {
+    }.padding(horizontal = 2.dp, vertical = 1.dp).clearAndSetSemantics {
         this.role = Role.Button
         this.contentDescription = contentDescription
         this.onClick(action = { onActivate(); true })
@@ -203,14 +247,26 @@ private fun QuickClipPill(
         ) {
             CompositionLocalProvider(LocalContentColor provides LocalKeyboardScheme.current.onKeyboardContainer) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = CenterVertically,
-                    modifier = Modifier.padding(6.dp).fillMaxHeight()
+                    modifier = Modifier.padding(horizontal = 8.dp).fillMaxHeight()
                 ) {
-                    Icon(icon, contentDescription = null)
+                    if (icon != null) {
+                        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
 
                     if (text != null) {
-                        Text(text.replace("\n", " "), style = Typography.Small)
+                        // Sized in dp so two lines always fit the strip's fixed height.
+                        val oneLine = text.length <= QUICK_CLIP_ONE_LINE
+                        val density = LocalDensity.current
+                        val size = with(density) { (if (oneLine) 16.dp else 13.dp).toSp() }
+                        val lineHeight = with(density) { (if (oneLine) 20.dp else 16.dp).toSp() }
+                        Text(
+                            text,
+                            style = Typography.Small.copy(fontSize = size, lineHeight = lineHeight),
+                            maxLines = if (oneLine) 1 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     } else if (thumbBitmap != null) {
                         Image(
                             bitmap = thumbBitmap,
@@ -233,6 +289,7 @@ private fun QuickClipPill(
 @Composable
 fun RowScope.QuickClipView(
     state: QuickClipState,
+    onShowOlder: () -> Unit = {},
     onItemUsed: (QuickClipState?) -> Unit
 ) {
     val manager = if(!LocalInspectionMode.current) {
@@ -253,103 +310,101 @@ fun RowScope.QuickClipView(
     } else anySensitive
 
     val view = LocalView.current
-    LazyRow(Modifier.weight(1.0f)) {
+    val content = quickClipStripContent(state)
+
+    fun pasteImage(clipId: String, uri: Uri?, backingFile: String?, mimeTypes: List<String>) {
+        val remaining = state.withoutClip(clipId)
+        if (clipId.isNotEmpty()) QuickClip.markClipDismissed(clipId) else QuickClip.markQuickClipDismissed()
+        manager!!.performHapticAndAudioFeedback(Constants.CODE_TAB, view)
+        val targetUri = backingFile?.let { file ->
+            mimeTypes.firstOrNull()?.let { mime ->
+                createClipboardImageUri(context, file, mime)
+            }
+        } ?: uri
+        if (targetUri != null) {
+            manager.typeUri(targetUri, mimeTypes)
+        }
+        onItemUsed(remaining)
+    }
+
+    fun pasteText(clipItem: QuickClipItem) {
+        val remaining = state.withoutClip(clipItem.clipId)
+        if (clipItem.clipId.isNotEmpty()) QuickClip.markClipDismissed(clipItem.clipId) else QuickClip.markQuickClipDismissed()
+        manager!!.performHapticAndAudioFeedback(Constants.CODE_TAB, view)
+        val toPaste = if (clipItem.text.lastOrNull()?.isWhitespace() == true) {
+            clipItem.text
+        } else {
+            "${clipItem.text} "
+        }
+        manager.typeText(toPaste)
+        onItemUsed(remaining)
+    }
+
+    @Composable
+    fun textPill(clipItem: QuickClipItem, modifier: Modifier) {
+        val itemSensitive = state.isSensitive || clipItem.isSensitive
+        QuickClipPill(
+            icon = painterResource(clipItem.kind.icon),
+            contentDescription = if(shouldObscure && itemSensitive) {
+                stringResource(clipItem.kind.accessibilityDescription,
+                    stringResource(R.string.quick_clip_content_obscured))
+            } else {
+                stringResource(clipItem.kind.accessibilityDescription, clipItem.text)
+            },
+            text = quickClipLabel(clipItem.text, clipItem.kind, itemSensitive),
+            uri = null,
+            modifier = modifier,
+        ) {
+            pasteText(clipItem)
+        }
+    }
+
+    Row(Modifier.weight(1.0f).fillMaxHeight()) {
+        val main = content.main
+        val mainIsImage = main == null ||
+            ((main.uri != null || main.backingFile != null) && main.text.isEmpty())
+
         if (state.image != null || state.imageBackingFile != null) {
-            item {
+            QuickClipPill(
+                icon = painterResource(R.drawable.clipboard),
+                contentDescription = stringResource(R.string.quick_clip_image),
+                text = null,
+                uri = state.image,
+                backingFile = state.imageBackingFile,
+                modifier = if (main == null) Modifier.weight(1.0f) else Modifier,
+            ) {
+                pasteImage(state.imageClipId, state.image, state.imageBackingFile, state.imageMimeTypes)
+            }
+        }
+
+        if (main != null) {
+            if (mainIsImage) {
                 QuickClipPill(
                     icon = painterResource(R.drawable.clipboard),
                     contentDescription = stringResource(R.string.quick_clip_image),
                     text = null,
-                    uri = state.image,
-                    backingFile = state.imageBackingFile
+                    uri = main.uri,
+                    backingFile = main.backingFile,
+                    modifier = Modifier.weight(1.0f),
                 ) {
-                    val clipId = state.imageClipId
-                    val remaining = state.withoutClip(clipId)
-                    if (clipId.isNotEmpty()) QuickClip.markClipDismissed(clipId) else QuickClip.markQuickClipDismissed()
-                    manager!!.performHapticAndAudioFeedback(Constants.CODE_TAB, view)
-                    val targetUri = state.imageBackingFile?.let { file ->
-                        state.imageMimeTypes.firstOrNull()?.let { mime ->
-                            createClipboardImageUri(context, file, mime)
-                        }
-                    } ?: state.image
-                    if (targetUri != null) {
-                        manager!!.typeUri(targetUri, state.imageMimeTypes)
-                    }
-                    onItemUsed(remaining)
+                    pasteImage(main.clipId, main.uri, main.backingFile, main.mimeTypes)
                 }
+            } else {
+                textPill(main, Modifier.weight(1.0f))
             }
         }
 
-        state.texts.forEach { clipItem ->
-            item {
-                if ((clipItem.uri != null || clipItem.backingFile != null) && clipItem.text.isEmpty()) {
-                    QuickClipPill(
-                        icon = painterResource(R.drawable.clipboard),
-                        contentDescription = stringResource(R.string.quick_clip_image),
-                        text = null,
-                        uri = clipItem.uri,
-                        backingFile = clipItem.backingFile
-                    ) {
-                        val remaining = state.withoutClip(clipItem.clipId)
-                        if (clipItem.clipId.isNotEmpty()) QuickClip.markClipDismissed(clipItem.clipId) else QuickClip.markQuickClipDismissed()
-                        manager!!.performHapticAndAudioFeedback(Constants.CODE_TAB, view)
-                        val targetUri = clipItem.backingFile?.let { file ->
-                            clipItem.mimeTypes.firstOrNull()?.let { mime ->
-                                createClipboardImageUri(context, file, mime)
-                            }
-                        } ?: clipItem.uri
-                        if (targetUri != null) {
-                            manager!!.typeUri(targetUri, clipItem.mimeTypes)
-                        }
-                        onItemUsed(remaining)
-                    }
-                } else {
-                    val itemSensitive = state.isSensitive || clipItem.isSensitive
-                    QuickClipPill(
-                        icon = painterResource(clipItem.kind.icon),
-                        contentDescription = if(shouldObscure && itemSensitive) {
-                            stringResource(clipItem.kind.accessibilityDescription,
-                                stringResource(R.string.quick_clip_content_obscured))
-                        } else {
-                            stringResource(clipItem.kind.accessibilityDescription, clipItem.text)
-                        },
-                        text = clipItem.text.let { txt ->
-                            when(clipItem.kind) {
-                                QuickClipKind.FullString -> if (txt.length > 12) txt.take(10) + "..." else txt
-                                QuickClipKind.NumericCode -> txt
-                                QuickClipKind.EmailAddress -> txt
-                                QuickClipKind.Link -> txt
-                                    .replace("http://", "")
-                                    .replace("https://", "")
-                                    .split("/", limit = 2)
-                                    .let {
-                                        if(it.size == 2)
-                                            it[0] + "/" + if(it[1].length > 6) it[1].take(6) + "..." else it[1]
-                                        else
-                                            it[0]
-                                    }
-                            }
-                        }.let {
-                            if(itemSensitive) {
-                                "•".repeat(it.length)
-                            } else {
-                                it
-                            }
-                        },
-                        uri = null
-                    ) {
-                        val remaining = state.withoutClip(clipItem.clipId)
-                        if (clipItem.clipId.isNotEmpty()) QuickClip.markClipDismissed(clipItem.clipId) else QuickClip.markQuickClipDismissed()
-                        manager!!.performHapticAndAudioFeedback(Constants.CODE_TAB, view)
-                        val toPaste = if (clipItem.text.lastOrNull()?.isWhitespace() == true) {
-                            clipItem.text
-                        } else {
-                            "${clipItem.text} "
-                        }
-                        manager!!.typeText(toPaste)
-                        onItemUsed(remaining)
-                    }
-                }
+        content.extracts.forEach { textPill(it, Modifier.widthIn(max = 112.dp)) }
+
+        if (content.olderCount > 0) {
+            QuickClipPill(
+                icon = null,
+                contentDescription = stringResource(R.string.quick_clip_older, content.olderCount),
+                text = "+${content.olderCount}",
+                uri = null,
+            ) {
+                manager?.performHapticAndAudioFeedback(Constants.CODE_TAB, view)
+                onShowOlder()
             }
         }
     }

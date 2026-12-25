@@ -1,0 +1,143 @@
+# Words that suggest emojis, SwiftKey style, in English and Roman Urdu.
+# One group per line: word|other|spellings, a space, then emojis, best first.
+haha|hahaha|hahah 😆 🤣 😅 😂
+hehe|hehehe 😁 😄 😅
+lol 😬 😁 😃 😂
+lmao|rofl 🤣 😂 😆
+laugh|laughing 😬 😄 😃
+funny|mazak|mazaq 😂 🤣 😆
+smile|smiling 😊 😄 🙂
+happy|khush|khushi 😊 😄 😁
+sad|udas|udaas 😢 😔 ☹️
+cry|crying|rona 😭 😢 🥺
+angry|gussa|ghussa 😠 😡 🤬
+mad 😠 😡 🤬
+annoyed|irritating 😒 🙄 😤
+ugh|uff|uf 😩 🙄 😤
+love|pyar|pyaar|mohabbat 😍 ❤️ 🥰
+lovely 😍 🥰
+heart|dil ❤️ 💕 💖
+kiss 😘 😗 💋
+hug|hugs 🤗 🫂
+miss|missing 🥺 😢 ❤️
+cute 🥰 😍 🥹
+beautiful|pretty|khoobsurat 😍 ✨ 🌹
+wow|wah|waah 😮 😍 👏
+omg|hawww|haw 😱 😮 🫢
+shock|shocked|shocking 😱 😲 😳
+surprise|surprised 😲 🎉 🎁
+scared|afraid|dar 😨 😱 😰
+worried|worry|tension 😟 😬 😰
+nervous|awkward 😬 😅
+sorry|maaf|maafi 😔 🙏 🥺
+please|plz|pls 🙏 🥺
+thanks|thankyou|shukriya|shukria 🙏 😊 ❤️
+welcome 🤗 😊
+pray|dua|duaon 🤲 🙏
+ameen|amin 🤲 🙏
+inshallah|inshaallah|insha 🤲 🙏 ✨
+mashallah|mashaallah|masha ✨ 😍 🤲
+alhamdulillah|alhamdolillah 🤲 ❤️ 😊
+jazakallah|jazakillah 🤲 ❤️
+salam|assalam|assalamualaikum|aoa 👋 🤝 😊
+hello|hi|hey 👋 😊 🙂
+bye|goodbye|allahhafiz 👋 🥲
+thumb|thumbs|thumbsup 👍
+ok|okay|theek|thik|acha|achha 👍 👌 🙂
+done 👍 ✅ 💪
+yes|yeah|haan|han 👍 ✅
+no|nope|nahi 🙅 👎 ❌
+great|awesome|zabardast 👏 🔥 🙌
+good|nice|amazing 👍 👌 😊
+congrats|congratulations|mubarak|mubarik 🎉 🥳 👏
+birthday|bday|salgirah|saalgirah 🎂 🥳 🎉
+party|dawat 🥳 🎉 🍽️
+eid 🌙 ✨ 🎉
+ramadan|ramzan|roza 🌙 🤲
+moon|chand|chaand 🌚 🌜 🌙
+sun|suraj|dhoop ☀️ 🌞 😎
+rain|barish|baarish 🌧️ ☔ ⛈️
+cold|thand|thanda|sardi 🥶 ❄️ 🧣
+hot|garmi 🥵 🔥 ☀️
+fire|lit 🔥
+star|stars ⭐ 🌟 ✨
+flower|flowers|phool 🌹 🌸 💐
+rose|gulab 🌹 🥀
+cool 😎 👌 🆒
+think|thinking|soch 🤔 💭
+hmm|hmmm 🤔 😶 🧐
+idk|pata|maloom 🤷 🤔
+shrug|whatever|khair 🤷 🙄
+facepalm 🤦 🤦‍♂️ 🤦‍♀️
+eyeroll 🙄
+eyes|look|looking|dekho 👀 🧐
+shh|shhh|secret 🤫 🤐
+quiet|chup 🤫 🤐 😶
+lie|jhoot 🤥 🙄
+crazy|pagal 🤪 😜 🤯
+silly|idiot|bewakoof 🤪 🤦 😜
+mindblown 🤯
+sleep|sleepy|neend|sona 😴 🥱 💤
+tired|thak|thaka 🥱 😩 😪
+yawn|bored|boring 🥱 😑
+sick|bimar|beemar|fever|bukhar 🤒 🤧 😷
+doctor 🧑‍⚕️ 🏥 💊
+medicine|dawa|dawai 💊 🤒
+pain|dard 😣 🤕
+hungry|bhook|bhuk 🤤 😋 🍽️
+yummy|tasty|mazedar 😋 🤤
+food|khana|dinner|lunch 🍽️ 🍛 😋
+breakfast|nashta 🍳 🥞 ☕
+chai|tea ☕ 🫖
+coffee ☕
+pizza 🍕
+burger 🍔
+biryani 🍛 😋
+cake 🍰 🎂
+ice|icecream 🍦 🧊
+mango|aam 🥭
+money|paisa|paise|salary 💰 💸 🤑
+gift|tohfa 🎁
+car|gari|gaadi 🚗 🚘
+bike 🏍️ 🚲
+flight|plane|jahaz ✈️ 🛫
+home|ghar 🏠 🏡
+office|work|kaam 💼 💻 🏢
+study|parhai|book|kitab 📚 📖
+phone|call 📱 📞
+game|gaming 🎮 🕹️
+music|song|gana 🎵 🎶 🎧
+movie|film 🎬 🍿
+cricket 🏏
+football 🏈 ⚽
+win|winner|jeet 🏆 🥇 🎉
+strong|gym|workout 💪 🏋️
+run|running 🏃 👟
+baby|bacha|bachi 👶 🍼
+family 👨‍👩‍👧 ❤️
+friend|friends|yaar|dost 🤝 🫂 😄
+brother|bhai 🤜 🤛 ❤️
+sister|behen|behan|baji 👭 ❤️
+mom|mum|ammi|maa ❤️ 🤱 🥰
+dad|abbu|abba|papa ❤️ 👨‍👧
+wife|begum ❤️ 😍
+husband|mian ❤️ 🥰
+wedding|shadi|shaadi 💍 👰 🤵
+king|badshah 👑 🤴
+queen 👑 👸
+dead|skull|mar 💀 😵 ☠️
+ghost|bhoot 👻
+devil|shaitan 😈 👿
+angel 😇 👼
+innocent|masoom 😇 🥺
+wink 😉
+tongue 😛 😝 😜
+nerd|geek 🤓
+rich 🤑 💰
+clap|bravo|shabash|shabaash 👏 🙌
+salute|salaam 🫡
+peace ✌️ 🕊️
+luck|lucky|kismat 🍀 🤞
+handshake|deal 🤝
+pakistan 🇵🇰
+dubai|uae 🇦🇪

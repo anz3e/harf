@@ -133,6 +133,7 @@ import org.futo.inputmethod.latin.SuggestedWords.SuggestedWordInfo.KIND_TYPED
 import org.futo.inputmethod.latin.SuggestionBlacklist
 import org.futo.inputmethod.latin.common.Constants
 import org.futo.inputmethod.latin.suggestions.SuggestionStripViewListener
+import org.futo.inputmethod.latin.uix.actions.clipboard.ClipboardHistoryAction
 import org.futo.inputmethod.latin.uix.actions.FavoriteActions
 import org.futo.inputmethod.latin.uix.actions.IncognitoAction
 import org.futo.inputmethod.latin.uix.actions.IncognitoMode
@@ -146,6 +147,7 @@ import org.futo.inputmethod.latin.uix.theme.ThemeOption
 import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.inputmethod.latin.uix.theme.UixThemeWrapper
 import org.futo.inputmethod.latin.uix.theme.emojiNeedsCompat
+import org.futo.inputmethod.latin.utils.EmojiWords
 import org.futo.inputmethod.latin.uix.theme.presets.DefaultDarkScheme
 import org.futo.inputmethod.latin.uix.theme.presets.DynamicDarkTheme
 import org.futo.inputmethod.latin.uix.theme.presets.DynamicLightTheme
@@ -526,6 +528,8 @@ fun RowScope.SuggestionItems(
     onClick: (i: Int) -> Unit,
     onLongClick: (i: Int) -> Unit,
     precomputedLayout: SuggestionLayout? = null,
+    onEmojiClick: (SuggestedWordInfo) -> Unit = {},
+    onEmojiLongClick: (SuggestedWordInfo) -> Unit = {},
 ) {
     val layout = precomputedLayout ?: makeSuggestionLayout(
         words = words,
@@ -543,7 +547,7 @@ fun RowScope.SuggestionItems(
                 forcePrimary = suggestion == layout.swipePrimaryElement,
                 onClick = { onClick(idx) },
                 onLongClick = { onLongClick(idx) },
-                isEmoji = suggestion in layout.emojiMatches
+                isEmoji = false
             )
         } else {
             Spacer(Modifier.weight(1.0f))
@@ -555,13 +559,26 @@ fun RowScope.SuggestionItems(
                 (layout.emojiMatches.isEmpty() && layout.presentableSuggestions.size <= 1) ->
             suggestionItem(layout.presentableSuggestions.firstOrNull())
 
-        layout.autocorrectMatch != null -> {
-            var supplementalSuggestionIndex = 0
-            if(layout.emojiMatches.isEmpty()) {
-                suggestionItem(layout.sortedMatches.getOrNull(supplementalSuggestionIndex++))
+        // Emojis take the right-hand box, up to three of them, each tappable on its own.
+        layout.emojiMatches.isNotEmpty() -> {
+            val autocorrect = layout.autocorrectMatch
+            val middle = autocorrect ?: layout.sortedMatches.getOrNull(0) ?: layout.verbatimWord
+            val left = if (autocorrect != null) {
+                layout.verbatimWord?.takeIf { it.mWord != autocorrect.mWord }
+                    ?: layout.sortedMatches.getOrNull(0)
             } else {
-                suggestionItem(layout.emojiMatches[0])
+                layout.sortedMatches.getOrNull(1)
+                    ?: layout.verbatimWord?.takeIf { it !== middle }
             }
+            suggestionItem(left)
+            SuggestionSeparator()
+            suggestionItem(middle)
+            SuggestionSeparator()
+            EmojiSuggestionBox(layout.emojiMatches, onEmojiClick, onEmojiLongClick)
+        }
+
+        layout.autocorrectMatch != null -> {
+            suggestionItem(layout.sortedMatches.getOrNull(0))
             SuggestionSeparator()
             suggestionItem(layout.autocorrectMatch)
             SuggestionSeparator()
@@ -569,21 +586,52 @@ fun RowScope.SuggestionItems(
             if(layout.verbatimWord != null && layout.verbatimWord.mWord != layout.autocorrectMatch.mWord) {
                 suggestionItem(layout.verbatimWord)
             } else {
-                suggestionItem(layout.sortedMatches.getOrNull(supplementalSuggestionIndex))
+                suggestionItem(layout.sortedMatches.getOrNull(1))
             }
         }
 
         else -> {
-            var supplementalSuggestionIndex = 1
-            if(layout.emojiMatches.isEmpty()) {
-                suggestionItem(layout.sortedMatches.getOrNull(supplementalSuggestionIndex++))
-            } else {
-                suggestionItem(layout.emojiMatches[0])
-            }
+            suggestionItem(layout.sortedMatches.getOrNull(1))
             SuggestionSeparator()
             suggestionItem(layout.sortedMatches.getOrNull(0))
             SuggestionSeparator()
-            suggestionItem(layout.sortedMatches.getOrNull(supplementalSuggestionIndex))
+            suggestionItem(layout.sortedMatches.getOrNull(2))
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun RowScope.EmojiSuggestionBox(
+    emojis: List<SuggestedWordInfo>,
+    onClick: (SuggestedWordInfo) -> Unit,
+    onLongClick: (SuggestedWordInfo) -> Unit,
+) {
+    val compatTypeface = LocalCompatEmojiTypeface.current
+    val compatFamily = LocalCompatEmojiFamily.current
+    Row(Modifier.weight(1.0f).fillMaxHeight()) {
+        emojis.take(EmojiWords.MAX).forEach { info ->
+            val family = remember(info.mWord) {
+                if (emojiNeedsCompat(info.mWord, compatTypeface)) compatFamily else null
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1.0f)
+                    .fillMaxHeight()
+                    .combinedClickable(
+                        onClick = { onClick(info) },
+                        onLongClick = { onLongClick(info) }
+                    )
+                    .testTag("SuggestionItem"),
+            ) {
+                AutoFitText(
+                    info.mWord,
+                    style = suggestionStylePrimary
+                        .copy(color = LocalKeyboardScheme.current.onSurface)
+                        .withCustomFont(family),
+                    modifier = Modifier.align(Center).padding(2.dp).testTag("SuggestionItemText")
+                )
+            }
         }
     }
 }
@@ -892,6 +940,8 @@ fun ActionBar(
     hasTextSelection: Boolean = false,
     /** Changes on a new input session so the strip snaps to its mode without animating. */
     editorSession: Int = 0,
+    /** Replaces the dictionary's emoji entries when given. */
+    emojiSuggestions: List<SuggestedWordInfo>? = null,
 ) {
     val view = LocalView.current
     val displayTop4 = if (!LocalInspectionMode.current) {
@@ -899,11 +949,13 @@ fun ActionBar(
     } else {
         DisplayTop4Setting.default
     }
-    val suggestionLayout = remember(words, displayTop4) {
+    val suggestionLayout = remember(words, displayTop4, emojiSuggestions) {
         if (words == null || words.isEmpty) {
             null
         } else {
-            makeSuggestionLayout(words, null, displayTop4)
+            val layout = makeSuggestionLayout(words, null, displayTop4)
+            if (emojiSuggestions == null) layout
+            else layout.copy(emojiMatches = emojiSuggestions)
         }
     }
     val hasVisibleSuggestions = suggestionLayout != null &&
@@ -918,6 +970,11 @@ fun ActionBar(
             delay(EMPTY_SUGGESTIONS_SETTLE_MS)
             emptySuggestionsSettled = true
         }
+    }
+
+    // Password manager chips take the strip over; the arrow flips between them and the tools.
+    var showToolsOverAutofill by remember(editorSession, inlineSuggestions.firstOrNull()) {
+        mutableStateOf(false)
     }
 
     Column(Modifier
@@ -940,14 +997,20 @@ fun ActionBar(
                     && !loading
                     && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && inlineSuggestions.isNotEmpty())
                 val canShowSuggestions = editorHasText && !hasTextSelection && hasVisibleSuggestions
+                val autofillShown = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                    && inlineSuggestions.isNotEmpty()
+                val toolsOverAutofill = autofillShown && showToolsOverAutofill
 
                 // Keep the toggle pinned even when tools are forced so the strip does not shift.
                 // Enabled whenever suggestions can be toggled or QuickClip pills can be dismissed.
                 ExpandActionsButton(
-                    isActionsOpen = isActionsExpanded && canShowSuggestions,
-                    enabled = canShowSuggestions || quickClipVisible
+                    isActionsOpen = if (autofillShown) toolsOverAutofill
+                        else isActionsExpanded && canShowSuggestions,
+                    enabled = autofillShown || canShowSuggestions || quickClipVisible
                 ) {
-                    if (quickClipVisible) {
+                    if (autofillShown) {
+                        showToolsOverAutofill = !showToolsOverAutofill
+                    } else if (quickClipVisible) {
                         onQuickClipDismiss()
                         if (canShowSuggestions && !isActionsExpanded) {
                             toggleActionsExpanded()
@@ -976,6 +1039,10 @@ fun ActionBar(
                         )
                         Spacer(Modifier.weight(1.0f))
                     }
+                } else if (toolsOverAutofill) {
+                    Box(contentModifier.clipToBounds()) {
+                        ActionItems(onActionActivated, onActionAltActivated)
+                    }
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                     && inlineSuggestions.isNotEmpty()
                 ) {
@@ -984,7 +1051,11 @@ fun ActionBar(
                     }
                 } else if (quickClipState != null) {
                     Row(contentModifier) {
-                        QuickClipView(quickClipState, onQuickClipItemUsed)
+                        QuickClipView(
+                            quickClipState,
+                            onShowOlder = { onActionActivated(ClipboardHistoryAction) },
+                            onItemUsed = onQuickClipItemUsed
+                        )
                     }
                 } else {
                     val mode = if (shouldShowToolsMode(
@@ -1038,7 +1109,17 @@ fun ActionBar(
                                                             words.getInfo(it)
                                                         )
                                                     },
-                                                    precomputedLayout = suggestionLayout
+                                                    precomputedLayout = suggestionLayout,
+                                                    onEmojiClick = {
+                                                        suggestionStripListener.pickSuggestionManually(it)
+                                                        keyboardManagerForAction?.performHapticAndAudioFeedback(
+                                                            Constants.CODE_TAB,
+                                                            view
+                                                        )
+                                                    },
+                                                    onEmojiLongClick = {
+                                                        suggestionStripListener.requestForgetWord(it)
+                                                    }
                                                 )
                                             }
                                         } else {
@@ -1079,7 +1160,7 @@ fun ActionBar(
                     }
                 }
 
-                if (inlineSuggestions.isEmpty()) {
+                if (inlineSuggestions.isEmpty() || toolsOverAutofill) {
                     PinnedActionItems(onActionActivated, onActionAltActivated)
                 }
             }
@@ -1182,7 +1263,9 @@ fun CollapsibleSuggestionsBar(
                                 words.getInfo(it)
                             )
                         },
-                        onLongClick = { suggestionStripListener.requestForgetWord(words.getInfo(it)) })
+                        onLongClick = { suggestionStripListener.requestForgetWord(words.getInfo(it)) },
+                        onEmojiClick = { suggestionStripListener.pickSuggestionManually(it) },
+                        onEmojiLongClick = { suggestionStripListener.requestForgetWord(it) })
                 } else {
                     Spacer(modifier = Modifier.weight(1.0f))
                 }

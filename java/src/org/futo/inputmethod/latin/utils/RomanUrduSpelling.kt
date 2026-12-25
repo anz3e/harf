@@ -1,0 +1,104 @@
+package org.futo.inputmethod.latin.utils
+
+/**
+ * Respells machine-written Roman Urdu the way the user writes it, going by the words and counts in
+ * their own dictionary. Roman Urdu has no fixed spelling, so the converter's "kidhar" may well be
+ * their "kidhr". A word they already use is left alone unless another spelling of it is far more
+ * common in their dictionary.
+ *
+ * Kept free of Android so it can be unit tested.
+ */
+class RomanUrduSpelling(
+    /** Lowercase word to the word as the user writes it and its dictionary probability. */
+    private val words: Map<String, Entry>,
+    private val isEnglishWord: (String) -> Boolean = { false },
+) {
+    data class Entry(val word: String, val probability: Int)
+
+    private val bySpelling = words.values.groupBy { spellingKey(it.word.lowercase()) }
+    private val bySound = words.values.groupBy { soundKey(it.word.lowercase()) }
+
+    fun apply(text: String): String =
+        if (words.isEmpty()) text else WORD.replace(text) { respell(it.value) }
+
+    private fun respell(word: String): String {
+        val lower = word.lowercase()
+        if (lower.length < 2) return word
+        val own = words[lower]
+        val best = if (own != null) {
+            // Their word already: only a much more usual spelling of it replaces it.
+            val sameWord = bySpelling[spellingKey(lower)].orEmpty() +
+                    listOfNotNull(words[dropLastVowel(lower)]) +
+                    ALTERNATIVES.filter { lower in it }.flatten().mapNotNull { words[it] }
+            val margin = if (ALTERNATIVES.any { lower in it }) SMALL_MARGIN else LARGE_MARGIN
+            sameWord.maxByOrNull { it.probability }
+                ?.takeIf { it.probability >= own.probability + margin }
+        } else {
+            val grouped = ALTERNATIVES.filter { lower in it }.flatten().mapNotNull { words[it] }
+            when {
+                grouped.isNotEmpty() -> grouped.maxByOrNull { it.probability }
+                // An English word in the middle of Urdu speech is already spelled right.
+                isEnglishWord(lower) -> null
+                else -> bySpelling[spellingKey(lower)]?.maxByOrNull { it.probability }
+                    ?: if (lower.length >= 4) {
+                        bySound[soundKey(lower)]?.maxByOrNull { it.probability }
+                    } else {
+                        null
+                    }
+            }
+        } ?: return word
+
+        return if (word.first().isUpperCase()) {
+            best.word.replaceFirstChar { it.uppercase() }
+        } else {
+            best.word
+        }
+    }
+
+    companion object {
+        private val WORD = Regex("[A-Za-z]+(?:'[A-Za-z]+)?")
+
+        /** Probability steps (a log scale up to 250) a spelling must lead by to replace theirs. */
+        private const val LARGE_MARGIN = 60
+        private const val SMALL_MARGIN = 20
+
+        /** Common words whose spellings differ by habit rather than by any rule. */
+        private val ALTERNATIVES = listOf(
+            setOf("hai", "ha", "hy"),
+            setOf("nahi", "nahin", "nai", "nhi", "nahe"),
+            setOf("ye", "yeh"),
+            setOf("wo", "woh"),
+        )
+
+        /** Spellings with the same key are the same word: yaar/yar, theek/thik, hoon/hun. */
+        internal fun spellingKey(word: String): String =
+            squeeze(word.replace("'", "").replace("ee", "i").replace("oo", "u"))
+
+        /**
+         * A looser key for words the user never writes that way: aspiration and short "a" are
+         * often left out (kidhar/kidr), and "aya" is also written "ai" (gayab/gaib).
+         */
+        internal fun soundKey(word: String): String {
+            val s = spellingKey(word)
+                .replace("aya", "ai")
+                .replace("ay", "ai")
+                .replace(Regex("([bdgjkprt])h"), "$1")
+            if (s.length < 3) return s
+            return squeeze(s.first() + s.substring(1, s.length - 1).replace("a", "") + s.last())
+        }
+
+        /** kidhar -> kidhr: the short "a" before a final consonant. */
+        private fun dropLastVowel(word: String): String {
+            val n = word.length
+            return if (n >= 5 && word[n - 2] == 'a' && word[n - 1] !in "aeiou" && word[n - 3] !in "aeiou") {
+                word.removeRange(n - 2, n - 1)
+            } else {
+                word
+            }
+        }
+
+        private fun squeeze(s: String) = buildString {
+            for (c in s) if (isEmpty() || last() != c) append(c)
+        }
+    }
+}

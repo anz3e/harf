@@ -113,7 +113,9 @@ import org.futo.inputmethod.latin.BuildConfig
 import org.futo.inputmethod.latin.FoldingOptions
 import org.futo.inputmethod.latin.LanguageSwitcherDialog
 import org.futo.inputmethod.latin.LatinIME
+import org.futo.inputmethod.latin.EmojiSuggester
 import org.futo.inputmethod.latin.R
+import org.futo.inputmethod.latin.utils.EmojiWords
 import org.futo.inputmethod.latin.RichInputMethodManager
 import org.futo.inputmethod.latin.SuggestedWords
 import org.futo.inputmethod.latin.SuggestedWords.SuggestedWordInfo
@@ -619,6 +621,8 @@ class UixManager(private val latinIME: LatinIME) {
     }
 
     fun onEnterPressed() {
+        // Enter isn't typing: clips and autofill chips that were showing before it stay.
+        inlineStuffHiddenByTyping.value = hiddenByTypingBeforeLastInput
         if (editorHasText.value) {
             isActionsExpanded.value = true
         }
@@ -714,6 +718,8 @@ class UixManager(private val latinIME: LatinIME) {
     private var currentNotice: MutableState<ImportantNotice?> = mutableStateOf(null)
 
     private var inlineStuffHiddenByTyping = mutableStateOf(false)
+    private val emojiSuggestions = mutableStateOf<List<SuggestedWords.SuggestedWordInfo>>(emptyList())
+    private var hiddenByTypingBeforeLastInput = false
 
     private var isActionsExpanded = mutableStateOf(false)
     private fun toggleActionsExpanded() {
@@ -814,6 +820,7 @@ class UixManager(private val latinIME: LatinIME) {
                     suggestedWordsOrNull,
                     suggestionStripListener,
                     inlineSuggestions = inlineSuggestions,
+                    emojiSuggestions = emojiSuggestions.value,
                     onActionActivated = {
                         keyboardManagerForAction.performHapticAndAudioFeedback(
                             Constants.CODE_TAB,
@@ -1577,12 +1584,49 @@ class UixManager(private val latinIME: LatinIME) {
     fun setSuggestions(suggestedWords: SuggestedWords?, rtlSubtype: Boolean, cfg: ExpandableSuggestionBarConfiguration) {
         this.suggestedWords.value = suggestedWords
         this.expandableSuggestionCfg.value = cfg
+        this.emojiSuggestions.value = emojisFor(suggestedWords)
 
         if(currentNotice.value != null && suggestedWords?.isEmpty != true) {
             if(numSuggestionsSinceNotice > 0) {
                 currentNotice.value?.onDismiss(latinIME, true)
             }
             numSuggestionsSinceNotice += 1
+        }
+    }
+
+    /** The right-hand emoji box: up to three, from the word being typed or the one just typed. */
+    private fun emojisFor(words: SuggestedWords?): List<SuggestedWords.SuggestedWordInfo> {
+        if (words == null || words.isEmpty) return emptyList()
+        if (!latinIME.getSetting(SHOW_EMOJI_SUGGESTIONS)) return emptyList()
+        // Between words the dictionary's own lookup of the previous word is all there is.
+        val fromEngine = (0 until words.size()).map { words.getInfo(it) }
+            .filter { it.isKindOf(SuggestedWords.SuggestedWordInfo.KIND_EMOJI_SUGGESTION) }
+        val typed = words.typedWordInfo?.mWord
+        val locale = prevLocale
+        if (typed.isNullOrEmpty() || locale == null) return fromEngine.take(EmojiWords.MAX)
+
+        val predicted = if (words.mWillAutoCorrect) {
+            words.getInfoOrNull(SuggestedWords.INDEX_OF_AUTO_CORRECTION)?.mWord
+        } else {
+            (0 until words.size()).map { words.getInfo(it) }.firstOrNull {
+                !it.isKindOf(SuggestedWords.SuggestedWordInfo.KIND_EMOJI_SUGGESTION)
+                    && it.mWord.length > typed.length
+                    && it.mWord.startsWith(typed, ignoreCase = true)
+            }?.mWord
+        }
+
+        val hidden = latinIME.getSetting(SUGGESTION_BLACKLIST)
+        return EmojiSuggester.suggest(locale, typed, predicted, words.mTypedWordValid)
+            .filterNot { it in hidden }.map {
+            SuggestedWords.SuggestedWordInfo(
+                it,
+                "",
+                0,
+                SuggestedWords.SuggestedWordInfo.KIND_EMOJI_SUGGESTION,
+                null,
+                SuggestedWords.SuggestedWordInfo.NOT_AN_INDEX,
+                SuggestedWords.SuggestedWordInfo.NOT_A_CONFIDENCE
+            )
         }
     }
 
@@ -1674,6 +1718,7 @@ class UixManager(private val latinIME: LatinIME) {
 
     fun onCreate() {
         initKeyboardLoadActions()
+        EmojiSuggester.load(latinIME)
 
         latinIME.lifecycleScope.launch(Dispatchers.Main) {
             WindowInfoTracker.getOrCreate(latinIME).windowLayoutInfo(latinIME).collect {
@@ -1783,6 +1828,7 @@ class UixManager(private val latinIME: LatinIME) {
 
     // Called by InputLogic on any event
     fun onInputEvent(textBlank: Boolean?, textChanged: Boolean = false) {
+        hiddenByTypingBeforeLastInput = inlineStuffHiddenByTyping.value
         inlineStuffHiddenByTyping.value = resolveInlineHiddenByTyping(
             currentlyHidden = inlineStuffHiddenByTyping.value,
             textBlank = textBlank,
@@ -1798,7 +1844,7 @@ class UixManager(private val latinIME: LatinIME) {
             && Settings.getInstance().current.needsToLookupSuggestions()
         ) {
             prevLocale?.let {
-                PersistentEmojiState.loadTranslationsForLanguage(latinIME, it)
+                EmojiSuggester.ensureLoaded(latinIME, it)
             }
         }
     }
