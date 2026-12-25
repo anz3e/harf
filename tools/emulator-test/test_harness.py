@@ -163,6 +163,10 @@ class WholeRun(unittest.TestCase):
 
     def test_good_phone_passes_everything(self):
         r, statuses, log = self.go(FakePhone())
+        # The pretend phone has no keyboard style or number row settings.
+        extra = {n: statuses.pop(n) for n in list(statuses)
+                 if n.startswith(("Number row", "Typing on "))}
+        self.assertEqual({"skipped"}, set(extra.values()), log)
         self.assertEqual({"pass"}, set(statuses.values()), log)
         self.assertFalse(r.failed())
 

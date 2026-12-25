@@ -449,6 +449,64 @@ class Run:
                 return f"label not found on settings home, opened by route {route!r}: {after[:20]}"
         raise Skip("no matching label found from settings home")
 
+    # Other keyboard styles and the number row (reported only; a crash still turns the job red)
+
+    def tap_settings(self, *patterns):
+        self.open_settings()
+        for pattern in patterns:
+            node = self.scroll_to(pattern)
+            if not node:
+                raise Skip(f"no setting matching {pattern!r}")
+            self.d.tap(*node.center)
+            self.d.wait(2)
+
+    def style_typing(self, style):
+        self.tap_settings(r"^Layout$", r"^Keyboard style")
+        node = self.scroll_to(f"^{style}")
+        if not node:
+            raise Skip(f"{style} is not on the keyboard style screen")
+        self.d.tap(*node.center)
+        self.d.wait(3)
+        self.reset()
+        self.d.wait(2)
+        self.shot(f"keyboard {style}")
+        self.kb.calibrate()
+        self.type_fresh("hello world")
+        text = self.field()
+        if text.lower() != "hello world":
+            raise Fail(f"typed 'hello world', the field has {text!r}")
+        # The bottom left key opens the symbol page; its first top key must not be a letter.
+        left, _, right, _ = self.kb.rect
+        width = right - left
+        self.reset()
+        self.d.tap(left + width * 0.05, self.kb.rows[3])
+        self.d.wait(1.5)
+        self.shot(f"symbols {style}")
+        self.d.tap(left + width * 0.05, self.kb.rows[0])
+        self.d.wait(1)
+        symbol = self.field()
+        if not symbol or symbol[-1].isalpha():
+            raise Fail(f"typing works, but the first key of the symbol page gave {symbol!r}")
+        return f"typing works, symbol page gives {symbol!r}"
+
+    def number_row(self):
+        self.tap_settings(r"^Layout$", r"^Number row$")
+        self.reset()
+        self.d.wait(2)
+        self.shot("keyboard with number row")
+        how = self.kb.calibrate()
+        if not how.startswith("5"):
+            raise Fail(f"the keys do not look like five rows: {how}")
+        left, _, right, bottom = self.kb.rect
+        height = bottom - self.kb.rect[1]
+        self.reset()
+        self.d.tap(left + (right - left) * 0.45, self.kb.rect[1] + height * 0.1)
+        self.d.wait(1)
+        text = self.field()
+        if text != "5":
+            raise Fail(f"the fifth key of the number row gave {text!r}")
+        return "the number row shows on harf's layout and types 5"
+
     # Crashes
 
     def no_crash(self):
@@ -489,6 +547,9 @@ class Run:
             for name, paths, route in SCREENS:
                 self.check(f"Settings: {name}",
                            lambda n=name, p=paths, r=route: self.settings_screen(n, p, r))
+            self.check("Number row on harf layout", self.number_row)
+            for style in ("Samsung-style", "Gboard-style"):
+                self.check(f"Typing on {style}", lambda st=style: self.style_typing(st))
         finally:
             self.check("No crash", self.no_crash, critical=True)
 
