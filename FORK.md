@@ -44,6 +44,12 @@ Paths are relative to the repo root.
 | `.github/workflows/release.yml` | builds a signed `assembleUnstableRelease` APK on a `v*` tag and publishes it as a GitHub release; signing comes only from repository secrets | automatic releases without the PC |
 | `java/src/.../credits/ThirdPartyList.kt`, `License.kt` | adds a "FUTO Swipe" entry ("Swipe typing powered by FUTO Swipe") at the top of Credits, showing the full FUTO Model Weights License 1.0 read from `java/assets/futo-swipe/LICENSE.md` | the swipe weights' license requires a visible notice to end users before the app is shared; keep it if you touch Credits |
 
+### Added in 0.37-urdu5
+
+| File | Change | Why |
+|---|---|---|
+| `native/jni/src/ggml/ggml-quants.c` | the NEON `ggml_vec_dot_q4_0_q8_0`, `q4_1_q8_1`, `q5_0_q8_0`, `q5_1_q8_1` and `q8_0_q8_0` handle an odd number of 32-value blocks | they read one block past the row; the Urdu model (feed-forward 1376 = 43 blocks) produced nonsense on every phone. x86 was unaffected, so only an ARM test shows it |
+
 ### Added in 0.37-urdu4
 
 | File | Change | Why |

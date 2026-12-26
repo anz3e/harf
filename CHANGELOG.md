@@ -4,6 +4,11 @@ All notable changes to Harf Keyboard are documented here.
 
 ## [Unreleased]
 
+## [0.37-urdu5] - 2026-12-26
+
+### Fixed
+- **The Urdu keyboard model now works on phones.** A maths error in the phone (ARM) code made it produce nonsense, so Roman Urdu voice results fell back to a bare letter-by-letter spelling and the model's typing suggestions never showed.
+
 ## [0.37-urdu4] - 2026-12-26
 
 ### Added

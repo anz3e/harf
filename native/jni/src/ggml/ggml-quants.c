@@ -2436,13 +2436,16 @@ void ggml_vec_dot_q4_0_q8_0(int n, float * restrict s, const void * restrict vx,
     float32x4_t sumv0 = vdupq_n_f32(0.0f);
     float32x4_t sumv1 = vdupq_n_f32(0.0f);
 
-    assert(nb % 2 == 0); // TODO: handle odd nb
+    // harf: blocks are taken two at a time. With an odd count the last one is paired with an empty
+    // block, instead of reading past the end of the row.
+    static const block_q4_0 x_none = {0};
+    static const block_q8_0 y_none = {0};
 
     for (int i = 0; i < nb; i += 2) {
         const block_q4_0 * restrict x0 = &x[i + 0];
-        const block_q4_0 * restrict x1 = &x[i + 1];
+        const block_q4_0 * restrict x1 = i + 1 < nb ? &x[i + 1] : &x_none;
         const block_q8_0 * restrict y0 = &y[i + 0];
-        const block_q8_0 * restrict y1 = &y[i + 1];
+        const block_q8_0 * restrict y1 = i + 1 < nb ? &y[i + 1] : &y_none;
 
         const uint8x16_t m4b = vdupq_n_u8(0x0F);
         const int8x16_t  s8b = vdupq_n_s8(0x8);
@@ -2749,13 +2752,15 @@ void ggml_vec_dot_q4_1_q8_1(const int n, float * restrict s, const void * restri
 
     float summs = 0;
 
-    assert(nb % 2 == 0); // TODO: handle odd nb
+    // harf: an odd last block is paired with an empty one, see ggml_vec_dot_q4_0_q8_0
+    static const block_q4_1 x_none = {0};
+    static const block_q8_1 y_none = {0};
 
     for (int i = 0; i < nb; i += 2) {
         const block_q4_1 * restrict x0 = &x[i + 0];
-        const block_q4_1 * restrict x1 = &x[i + 1];
+        const block_q4_1 * restrict x1 = i + 1 < nb ? &x[i + 1] : &x_none;
         const block_q8_1 * restrict y0 = &y[i + 0];
-        const block_q8_1 * restrict y1 = &y[i + 1];
+        const block_q8_1 * restrict y1 = i + 1 < nb ? &y[i + 1] : &y_none;
 
         summs += GGML_FP16_TO_FP32(x0->m) * y0->s + GGML_FP16_TO_FP32(x1->m) * y1->s;
 
@@ -2913,13 +2918,15 @@ void ggml_vec_dot_q5_0_q8_0(const int n, float * restrict s, const void * restri
     uint64_t tmp0[4];
     uint64_t tmp1[4];
 
-    assert(nb % 2 == 0); // TODO: handle odd nb
+    // harf: an odd last block is paired with an empty one, see ggml_vec_dot_q4_0_q8_0
+    static const block_q5_0 x_none = {0};
+    static const block_q8_0 y_none = {0};
 
     for (int i = 0; i < nb; i += 2) {
         const block_q5_0 * restrict x0 = &x[i];
-        const block_q5_0 * restrict x1 = &x[i + 1];
+        const block_q5_0 * restrict x1 = i + 1 < nb ? &x[i + 1] : &x_none;
         const block_q8_0 * restrict y0 = &y[i];
-        const block_q8_0 * restrict y1 = &y[i + 1];
+        const block_q8_0 * restrict y1 = i + 1 < nb ? &y[i + 1] : &y_none;
 
         const uint8x16_t m4b = vdupq_n_u8(0x0F);
 
@@ -3222,13 +3229,15 @@ void ggml_vec_dot_q5_1_q8_1(const int n, float * restrict s, const void * restri
     uint64_t tmp0[4];
     uint64_t tmp1[4];
 
-    assert(nb % 2 == 0); // TODO: handle odd nb
+    // harf: an odd last block is paired with an empty one, see ggml_vec_dot_q4_0_q8_0
+    static const block_q5_1 x_none = {0};
+    static const block_q8_1 y_none = {0};
 
     for (int i = 0; i < nb; i += 2) {
         const block_q5_1 * restrict x0 = &x[i];
-        const block_q5_1 * restrict x1 = &x[i + 1];
+        const block_q5_1 * restrict x1 = i + 1 < nb ? &x[i + 1] : &x_none;
         const block_q8_1 * restrict y0 = &y[i];
-        const block_q8_1 * restrict y1 = &y[i + 1];
+        const block_q8_1 * restrict y1 = i + 1 < nb ? &y[i + 1] : &y_none;
 
         const uint8x16_t m4b = vdupq_n_u8(0x0F);
 
@@ -3531,13 +3540,15 @@ void ggml_vec_dot_q8_0_q8_0(const int n, float * restrict s, const void * restri
     float32x4_t sumv0 = vdupq_n_f32(0.0f);
     float32x4_t sumv1 = vdupq_n_f32(0.0f);
 
-    assert(nb % 2 == 0); // TODO: handle odd nb
+    // harf: an odd last block is paired with an empty one, see ggml_vec_dot_q4_0_q8_0
+    static const block_q8_0 x_none = {0};
+    static const block_q8_0 y_none = {0};
 
     for (int i = 0; i < nb; i += 2) {
         const block_q8_0 * restrict x0 = &x[i + 0];
-        const block_q8_0 * restrict x1 = &x[i + 1];
+        const block_q8_0 * restrict x1 = i + 1 < nb ? &x[i + 1] : &x_none;
         const block_q8_0 * restrict y0 = &y[i + 0];
-        const block_q8_0 * restrict y1 = &y[i + 1];
+        const block_q8_0 * restrict y1 = i + 1 < nb ? &y[i + 1] : &y_none;
 
         const int8x16_t x0_0 = vld1q_s8(x0->qs);
         const int8x16_t x0_1 = vld1q_s8(x0->qs + 16);

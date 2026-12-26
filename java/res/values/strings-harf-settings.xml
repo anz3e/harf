@@ -32,20 +32,8 @@
 
     <!-- One plain sentence per change. Update this for every release. -->
     <string-array name="harf_whats_new">
-        <item>Emoji suggestions stay until you start a new word. Tap again to add more of them.</item>
-        <item>Choose which emojis belong to which words. harf also learns from the ones you pick, and shows them earlier.</item>
-        <item>Quick maths: type 2+2= and tap the answer.</item>
-        <item>Type aaj or kal to get the day and date.</item>
-        <item>Names from your contacts can show as suggestions. This is off until you turn it on, and the names stay on your phone.</item>
-        <item>Letters glide into place when suggestions change. You can turn this off.</item>
-        <item>Hold a number for its small and fraction versions, like ² and ½.</item>
-        <item>The number row now works on harf\'s own layouts.</item>
-        <item>Key labels can always show in capitals.</item>
-        <item>Two more keyboard styles, like Gboard and Samsung.</item>
-        <item>A new look called Harf Adaptive, in light and dark.</item>
-        <item>Voice typing can pick English or Urdu for each recording. Put both on one keyboard and import an Urdu voice model.</item>
-        <item>Settings are tidier, and each language has its own simple page.</item>
-        <item>Check for updates now opens harf\'s own releases page.</item>
+        <item>The Urdu keyboard model now works on your phone. Roman Urdu voice typing comes out in full spelling.</item>
+        <item>The same fix brings back the model\'s Urdu typing suggestions.</item>
     </string-array>
 
     <!-- Payment -->
