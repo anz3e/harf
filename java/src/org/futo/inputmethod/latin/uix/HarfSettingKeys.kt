@@ -37,3 +37,21 @@ val HARF_KEYBOARD_LANGUAGE_WINS = SettingsKey(
     key = booleanPreferencesKey("harf_keyboard_language_wins"),
     default = false
 )
+
+/** A date for "kal", "agle jumma" or "2 din baad". */
+val HARF_SUGGEST_DATES = SettingsKey(
+    key = booleanPreferencesKey("harf_suggest_dates"),
+    default = true
+)
+
+/** A time for "time", "in 2 hours" or "5 bajay". */
+val HARF_SUGGEST_TIME = SettingsKey(
+    key = booleanPreferencesKey("harf_suggest_time"),
+    default = true
+)
+
+/** The answer to a sum ending in "=". */
+val HARF_SUGGEST_MATHS = SettingsKey(
+    key = booleanPreferencesKey("harf_suggest_maths"),
+    default = true
+)

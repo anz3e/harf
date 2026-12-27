@@ -61,6 +61,14 @@
     <string name="harf_keys_long_press_subtitle">How long to hold, and which letters and symbols come first</string>
 
     <!-- Suggestions and correction -->
+    <string name="harf_what_to_suggest_title">Suggestions</string>
+    <string name="harf_what_to_suggest_subtitle">Dates, time, emojis, maths and contact names</string>
+    <string name="harf_suggest_dates_title">Dates</string>
+    <string name="harf_suggest_dates_subtitle">A date for words like kal, agle jumma or 2 din baad</string>
+    <string name="harf_suggest_time_title">Time</string>
+    <string name="harf_suggest_time_subtitle">A time for words like in 2 hours or 5 bajay</string>
+    <string name="harf_suggest_maths_title">Maths</string>
+    <string name="harf_suggest_maths_subtitle">The answer to a sum ending in =</string>
     <string name="harf_suggestions_section_strip">Suggestion strip</string>
     <string name="harf_suggestions_section_emoji">Emoji</string>
     <string name="harf_suggestions_section_correction">Correction</string>

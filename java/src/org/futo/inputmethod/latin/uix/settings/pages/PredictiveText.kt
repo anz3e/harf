@@ -1,5 +1,8 @@
 package org.futo.inputmethod.latin.uix.settings.pages
 
+import org.futo.inputmethod.latin.uix.HARF_SUGGEST_MATHS
+import org.futo.inputmethod.latin.uix.HARF_SUGGEST_TIME
+import org.futo.inputmethod.latin.uix.HARF_SUGGEST_DATES
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -82,10 +85,50 @@ private fun AutocorrectStrengthSlider() {
     }
 }
 
+/** Harf: one switch for each kind of thing the strip can offer besides words. */
+val HarfSuggestionsMenu = UserSettingsMenu(
+    title = R.string.harf_what_to_suggest_title,
+    navPath = "harfSuggestions", registerNavPath = true,
+    settings = listOf(
+        userSettingToggleDataStore(
+            title = R.string.harf_suggest_dates_title,
+            subtitle = R.string.harf_suggest_dates_subtitle,
+            setting = HARF_SUGGEST_DATES
+        ),
+        userSettingToggleDataStore(
+            title = R.string.harf_suggest_time_title,
+            subtitle = R.string.harf_suggest_time_subtitle,
+            setting = HARF_SUGGEST_TIME
+        ),
+        userSettingToggleDataStore(
+            title = R.string.typing_settings_suggest_emojis,
+            subtitle = R.string.typing_settings_suggest_emojis_subtitle,
+            setting = SHOW_EMOJI_SUGGESTIONS,
+            icon = {
+                Icon(painterResource(id = R.drawable.smile), contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f))
+            }
+        ),
+        userSettingToggleDataStore(
+            title = R.string.harf_suggest_maths_title,
+            subtitle = R.string.harf_suggest_maths_subtitle,
+            setting = HARF_SUGGEST_MATHS
+        ),
+        harfContactNamesSetting,
+    )
+)
+
 val PredictiveTextMenu = UserSettingsMenu(
     title = R.string.prediction_settings_title,
     navPath = "predictiveText", registerNavPath = true,
     settings = listOf(
+        userSettingNavigationItem(
+            title = R.string.harf_what_to_suggest_title,
+            subtitle = R.string.harf_what_to_suggest_subtitle,
+            style = NavigationItemStyle.Misc,
+            navigateTo = "harfSuggestions"
+        ),
+
         userSettingSection(R.string.harf_suggestions_section_strip),
 
         userSettingToggleDataStore(
@@ -162,16 +205,6 @@ val PredictiveTextMenu = UserSettingsMenu(
 
         userSettingSection(R.string.harf_suggestions_section_emoji),
 
-        userSettingToggleDataStore(
-            title = R.string.typing_settings_suggest_emojis,
-            subtitle = R.string.typing_settings_suggest_emojis_subtitle,
-            setting = SHOW_EMOJI_SUGGESTIONS,
-            icon = {
-                Icon(painterResource(id = R.drawable.smile), contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f))
-            }
-        ),
-
         userSettingNavigationItem(
             title = R.string.harf_emoji_words_nav_title,
             subtitle = R.string.harf_emoji_words_nav_subtitle,
@@ -194,8 +227,6 @@ val PredictiveTextMenu = UserSettingsMenu(
             icon = R.drawable.file_text,
             navigateTo = "blacklist"
         ),
-
-        harfContactNamesSetting,
 
         userSettingToggleSharedPrefs(
             title = R.string.use_personalized_dicts,

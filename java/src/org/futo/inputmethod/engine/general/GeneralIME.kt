@@ -1,5 +1,7 @@
 package org.futo.inputmethod.engine.general
 
+import org.futo.inputmethod.latin.uix.HARF_SUGGEST_TIME
+import org.futo.inputmethod.latin.uix.HARF_SUGGEST_DATES
 import android.os.Build
 import android.os.Looper
 import android.util.Log
@@ -595,7 +597,8 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         val last = LastWords.of(at.before)
         val word = typed ?: last?.last
         val extras = mutableListOf<SuggestedWordInfo>()
-        if(word != null) {
+        val suggestsDates = context.getSetting(HARF_SUGGEST_DATES)
+        if(word != null && suggestsDates) {
             val spot = last?.takeIf { it.last == word }
             DateWords.matches(
                 word, locale.language, previous = spot?.previous, earlier = spot?.earlier
@@ -607,12 +610,13 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         if(extras.isEmpty()) {
             TimeWords.match(at.before, locale.language, DateFormat.is24HourFormat(context))?.let {
                 val days = it.dayOffset
-                extras.add(if(days != null) {
-                    appendedSuggestion(it.text, SuggestedWordInfo.KIND_DATE, days, it.appended)
-                } else {
-                    appendedSuggestion(
-                        it.text, SuggestedWordInfo.KIND_TIME, if(it.isNow) 0 else 1, it.appended)
-                })
+                if(days == null) {
+                    if(context.getSetting(HARF_SUGGEST_TIME)) extras.add(appendedSuggestion(
+                        it.text, SuggestedWordInfo.KIND_TIME, if(it.isNow) 0 else 1, it.appended))
+                } else if(suggestsDates) {
+                    extras.add(appendedSuggestion(
+                        it.text, SuggestedWordInfo.KIND_DATE, days, it.appended))
+                }
             }
         }
         val dated = extras.isNotEmpty()

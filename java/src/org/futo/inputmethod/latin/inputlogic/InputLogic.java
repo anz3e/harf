@@ -16,6 +16,8 @@
 
 package org.futo.inputmethod.latin.inputlogic;
 
+import org.futo.inputmethod.latin.uix.DataStoreHelper;
+import org.futo.inputmethod.latin.uix.HarfSettingKeysKt;
 import android.os.SystemClock;
 import android.text.SpannableString;
 import android.text.TextUtils;
@@ -664,7 +666,8 @@ public final class InputLogic {
     /** Harf: the answer to a sum ending in "=" right before the cursor, or null. */
     @Nullable
     public String getQuickMathResult(final SettingsValues settingsValues) {
-        if (settingsValues.mInputAttributes.mIsPasswordField || mWordComposer.isComposingWord()
+        if (!(Boolean) DataStoreHelper.getSetting(HarfSettingKeysKt.getHARF_SUGGEST_MATHS())
+                || settingsValues.mInputAttributes.mIsPasswordField || mWordComposer.isComposingWord()
                 || mConnection.hasSelection()) {
             return null;
         }

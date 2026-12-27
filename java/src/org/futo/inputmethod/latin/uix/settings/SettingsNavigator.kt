@@ -54,6 +54,7 @@ import org.futo.inputmethod.latin.uix.settings.pages.MiscMenu
 import org.futo.inputmethod.latin.uix.settings.pages.NumberRowSettingMenu
 import org.futo.inputmethod.latin.uix.settings.pages.PaymentScreen
 import org.futo.inputmethod.latin.uix.settings.pages.PaymentThankYouScreen
+import org.futo.inputmethod.latin.uix.settings.pages.HarfSuggestionsMenu
 import org.futo.inputmethod.latin.uix.settings.pages.PredictiveTextMenu
 import org.futo.inputmethod.latin.uix.settings.pages.ProjectInfoView
 import org.futo.inputmethod.latin.uix.settings.pages.ResizeMenuLite
@@ -113,6 +114,7 @@ val SettingsMenus = listOf(
     KeysSettingsMenu,
     LongPressMenu,
     PredictiveTextMenu,
+    HarfSuggestionsMenu,
     BlacklistScreenLite,
     SwipeMenu,
     VoiceInputMenu,
