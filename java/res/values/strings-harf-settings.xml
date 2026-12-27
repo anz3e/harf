@@ -32,15 +32,14 @@
 
     <!-- One plain sentence per change. Update this for every release. -->
     <string-array name="harf_whats_new">
-        <item>Dates, time, emojis and maths answers stay on the strip after a space.</item>
-        <item>Type parso, a weekday, \"time\" or \"in 3 hours\" to get the date or time.</item>
-        <item>Email addresses you type are learned on this phone and suggested.</item>
-        <item>Hold the space bar and slide to switch language. Long-press s for ﷺ.</item>
-        <item>You can turn a language off, and let the current keyboard win close calls when mixing.</item>
-        <item>Snowfall now has a true black dark version, and Harf Adaptive light is whiter.</item>
-        <item>Emoji words is now one simple table.</item>
-        <item>Urdu voice typing adds more punctuation.</item>
-        <item>The bottom row is no longer cut off.</item>
+        <item>More time and date phrases, like 2 ghanty pehly, 3 din baad or shaam 5 bajay.</item>
+        <item>Long-press r, t, d or n for ŕ, ṭ, ḍ or ń.</item>
+        <item>A Suggestions page has a switch each for dates, time, emojis, maths and contacts.</item>
+        <item>A correction you undo three times is only offered after that.</item>
+        <item>See where your taps land, under Suggestions &amp; correction.</item>
+        <item>Hold Enter for settings. Kaomojis look like buttons.</item>
+        <item>Safer model import, privacy fixes, and many typing, voice and layout fixes.</item>
+        <item>Android\'s own backup no longer carries harf\'s data. Use harf\'s Backup.</item>
     </string-array>
 
     <!-- Payment -->

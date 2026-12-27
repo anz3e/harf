@@ -44,6 +44,18 @@ Paths are relative to the repo root.
 | `.github/workflows/release.yml` | builds a signed `assembleUnstableRelease` APK on a `v*` tag and publishes it as a GitHub release; signing comes only from repository secrets | automatic releases without the PC |
 | `java/src/.../credits/ThirdPartyList.kt`, `License.kt` | adds a "FUTO Swipe" entry ("Swipe typing powered by FUTO Swipe") at the top of Credits, showing the full FUTO Model Weights License 1.0 read from `java/assets/futo-swipe/LICENSE.md` | the swipe weights' license requires a visible notice to end users before the app is shared; keep it if you touch Credits |
 
+### Added in 0.37-urdu7
+
+| File | Change | Why |
+|---|---|---|
+| `latin/utils/TimeWords.kt`, `DateWords.kt`, `LastWords.kt` | time and date phrases | words that are also English count only inside a phrase |
+| `assets/layouts/Harf/*`, `LanguageModel.cpp`, `char_utils.h`, `RomanAccents.kt` | ŕ ṭ ḍ ń on long-press; folded to r t d n for typing; the model takes them as their own tokens | accented Roman Urdu |
+| `latin/utils/UndoneCorrections.kt`, `latin/AutocorrectUndos.kt` | a correction undone three times is only offered | |
+| `latin/utils/TapMap.kt`, `latin/TapLearner.kt`, `TapMapDialog.kt` | per-key tap offsets, scored but not applied | to be judged before typing changes; nothing from private fields |
+| `tools/make-keyboard-text-py/locales/DEFAULT.json` | settings in Enter's long-press | |
+| `ModelPaths.kt`, `GgufCheck.kt`, `ImportResourceActivity.kt` | a model is checked before it replaces one | a cut-off file crashed every key |
+| `AndroidManifest.xml`, `res/xml/harf_data_extraction.xml` | no Android backup or device transfer | typed words stay on the phone |
+
 ### Added in 0.37-urdu6
 
 | File | Change | Why |

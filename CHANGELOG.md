@@ -4,6 +4,31 @@ All notable changes to Harf Keyboard are documented here.
 
 ## [Unreleased]
 
+## [0.37-urdu7] - 2026-12-28
+
+### Added
+- **More time and date phrases:** before and after ("2 ghanty pehly", "in half an hour", "derh ghanta baad"), days, weeks, months and years ("3 din baad"), clock times ("shaam 5 bajay", "sawa 5 bje"), "kal subah" and "day after tomorrow".
+- **Accented Roman Urdu:** long-press r, t, d and n for ŕ, ṭ, ḍ and ń. Plain typing finds words that have them.
+- **Suggestions settings** with a switch each for dates, time, emojis, maths and contacts.
+- **Corrections you undo:** undone three times, a correction is only offered, until you pick it.
+- **Where your taps land:** learned on the phone and shown in a popup. Typing is not changed yet.
+- **Settings** on the long-press of Enter.
+
+### Changed
+- Kaomojis are filled like buttons.
+- Android's own backup and phone transfer no longer carry harf's data. harf's Backup still does.
+
+### Fixed
+- A damaged or half-copied model file no longer replaces the working one or crashes the keyboard.
+- Screenshots taken in incognito are not saved later.
+- Turning off personalised suggestions also removes the learned copies kept for chat import.
+- "hello :)" keeps its space.
+- Dragging the space bar no longer sticks where Urdu meets English.
+- Voice typing keeps "kam" and "kaam" apart, and long dictation no longer loses words in Roman Urdu.
+- Picking a date after backspace no longer replaces your word.
+- Long sums, lakh commas and "Rs" or "$" sums are answered right.
+- Learned emails, the voice panel, Urdu phones and number pads, the suggestion strip, emoji skin tones and crash report contents.
+
 ## [0.37-urdu6] - 2026-12-27
 
 ### Added
