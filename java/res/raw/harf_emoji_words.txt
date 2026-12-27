@@ -100,7 +100,7 @@ ice|icecream 🍦 🧊
 mango|aam 🥭
 money|paisa|paise|salary 💰 💸 🤑
 gift|tohfa 🎁
-car|gari|gaadi 🚗 🚘
+car|gari|gaari 🚗 🚘
 bike 🏍️ 🚲
 flight|plane|jahaz ✈️ 🛫
 home|ghar 🏠 🏡
