@@ -276,6 +276,26 @@ class Run:
             raise Fail(f"no clock time in the strip after 'time ': {self.labels(items)}")
         return f"strip: {self.labels(items)}"
 
+    def email_learned(self):
+        """Types an address in the plain test field, then only its start."""
+        self.type_fresh("joe")
+        self.kb.hold("a")  # @
+        self.kb.press("example")
+        left, _, right, _ = self.kb.rect
+        self.d.tap(left + (right - left) * 0.8, self.kb.rows[3])  # the full stop key
+        self.d.wait(0.5)
+        self.kb.press("com ")
+        typed = self.field().strip().lower()
+        if typed != "joe@example.com":
+            raise Skip(f"could not type the address, the field has {typed!r}")
+        self.d.wait(2)
+        self.type_fresh("joe")
+        items = self.strip()
+        self.shot("email suggestion")
+        if not any(l.lower() == "joe@example.com" for l in self.labels(items)):
+            raise Fail(f"the address is not offered after 'joe': {self.labels(items)}")
+        return f"strip: {self.labels(items)}"
+
     # Themes, emoji words and languages
 
     def snowfall(self):
@@ -662,6 +682,7 @@ class Run:
             self.check("parso offers two days ahead and back",
                        lambda: self.date_word("parso", [2, -2]))
             self.check("time offers the clock time", self.clock)
+            self.check("New: an email address typed once is offered", self.email_learned)
             self.emoji_words()
             self.check("Half typed thum offers 👍", lambda: self.emoji_early("thum", "👍"))
             self.check("face offers 🤦", lambda: self.emoji_early("face", "🤦"))
