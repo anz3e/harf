@@ -315,7 +315,9 @@ class Run:
         self.open_settings("addLanguage")
         self.d.shell("input text urdu")
         self.d.wait(3)
-        found = [n for n in self.app_nodes() if n.label.startswith("Urdu")]
+        # Not the search box, which holds the word that was typed
+        found = [n for n in self.app_nodes()
+                 if n.label == "Urdu" and not n.cls.endswith("EditText")]
         if not found:
             raise Skip("Urdu is not in the list of languages")
         self.d.tap(*found[0].center)
@@ -332,11 +334,12 @@ class Run:
         self.reset()
         self.d.wait(2)
         x, y = key_position(" ", self.kb.rect, self.kb.rows)
-        up = y - (self.kb.rows[3] - self.kb.rows[2])
+        up = y - 2 * (self.kb.rows[3] - self.kb.rows[2])  # past the top of the list is fine
         self.d.pointer("DOWN", x, y)
         try:
             self.d.wait(1.2)
             self.shot("space held")
+            listed = self.labels([n for n in self.d.dump() if n.package == PACKAGE and n.label])
             self.d.pointer("MOVE", x, up)
             self.d.wait(0.5)
             self.shot("space held and slid up")
@@ -347,7 +350,14 @@ class Run:
         text = self.field()
         if text:
             raise Fail(f"holding space typed {text!r}")
-        return "screenshots taken"
+        # The Urdu layout types Urdu letters, so the first key shows which language is on
+        self.d.tap(*key_position("q", self.kb.rect, self.kb.rows))
+        self.d.wait(1)
+        text = self.field()
+        if not any("\u0600" <= c <= "\u06ff" for c in text):
+            raise Fail(f"after sliding up and letting go the first key gave {text!r}; "
+                       f"on screen while held: {listed}")
+        return f"changed to Urdu, the first key gives {text!r}; on screen while held: {listed}"
 
     def language_off(self):
         self.open_settings("languages")
@@ -370,7 +380,11 @@ class Run:
         self.reset()
         self.d.wait(2)
         self.shot("keyboard with urdu off")
-        return f"languages screen: {labels[:16]}"
+        self.type_fresh("hello")
+        text = self.field()
+        if text.lower() != "hello":
+            raise Fail(f"with Urdu off, typing hello gave {text!r}")
+        return f"typing is back to English; languages screen: {labels[:16]}"
 
     def emoji_words(self):
         """haha is followed through two taps, one result for each step."""
