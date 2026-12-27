@@ -210,6 +210,8 @@ val PredictiveTextMenu = UserSettingsMenu(
             default = {true}
         ),
 
+        harfTapMapSetting,
+
         userSettingSection(R.string.harf_suggestions_section_emoji),
 
         userSettingNavigationItem(

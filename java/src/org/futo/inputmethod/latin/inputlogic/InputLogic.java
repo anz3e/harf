@@ -19,6 +19,7 @@ package org.futo.inputmethod.latin.inputlogic;
 import org.futo.inputmethod.latin.uix.DataStoreHelper;
 import org.futo.inputmethod.latin.uix.HarfSettingKeysKt;
 import org.futo.inputmethod.latin.AutocorrectUndos;
+import org.futo.inputmethod.latin.TapLearner;
 import android.os.SystemClock;
 import android.text.SpannableString;
 import android.text.TextUtils;
@@ -245,6 +246,7 @@ public final class InputLogic {
      */
     public void startInput(final String combiningSpec, final SettingsValues settingsValues) {
         endCursorDrag();
+        TapLearner.newInput();
         mEnteredText = null;
         mIsPickingEmojis = false;
         mWordBeingCorrectedByCursor = null;
@@ -337,6 +339,7 @@ public final class InputLogic {
      */
     public void finishInput() {
         rememberCommittedEmail();
+        TapLearner.save(mImeHelper.getContext());
         resetInput();
         clearRememberedSuggestedWords();
     }
@@ -1661,6 +1664,7 @@ public final class InputLogic {
                             Constants.EVENT_BACKSPACE);
                 }
             } else {
+                TapLearner.deleted(mWordComposer);
                 mWordComposer.applyProcessedEvent(event);
                 StatsUtils.onBackspacePressed(1);
             }
@@ -3000,6 +3004,10 @@ public final class InputLogic {
             startTimeMillis = System.currentTimeMillis();
             Log.d(TAG, "commitChosenWord() : [" + chosenWord + "]");
         }
+        // Harf: where the taps landed, now that the word meant is known
+        TapLearner.committed(mImeHelper.getContext(), chosenWord, mWordComposer,
+                !settingsValues.mInputAttributes.mIsPasswordField
+                        && !settingsValues.mInputAttributes.mNoLearning);
         final SuggestedWords suggestedWords = mSuggestedWords;
         // TODO: Locale should be determined based on context and the text given.
         final Locale locale = getDictionaryFacilitatorLocale();

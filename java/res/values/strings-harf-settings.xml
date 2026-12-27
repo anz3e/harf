@@ -75,6 +75,17 @@
     <string name="harf_undone_none">Nothing yet. A correction you undo three times will be listed here.</string>
     <string name="harf_undone_pair">%1$s → %2$s</string>
     <string name="harf_undone_remove">Correct this automatically again</string>
+    <string name="harf_taps_title">Where your taps land</string>
+    <string name="harf_taps_subtitle">Learned on this phone, typing is not changed yet</string>
+    <string name="harf_taps_cover">Cover</string>
+    <string name="harf_taps_inner">Inner</string>
+    <string name="harf_taps_landscape">Landscape</string>
+    <string name="harf_taps_none">Nothing learned here yet. Type as usual and look again.</string>
+    <string name="harf_taps_count">Learned from %1$d taps.</string>
+    <string name="harf_taps_score">Shifting by these would have fixed %1$d taps and broken %2$d.</string>
+    <string name="harf_taps_explained">The dot on a key is where your taps on it land on average. Only these distances are kept, never what you type, and nothing from password or incognito fields.</string>
+    <string name="harf_taps_close">Close</string>
+    <string name="harf_taps_reset">Reset</string>
     <string name="harf_suggestions_section_strip">Suggestion strip</string>
     <string name="harf_suggestions_section_emoji">Emoji</string>
     <string name="harf_suggestions_section_correction">Correction</string>
