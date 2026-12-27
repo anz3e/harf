@@ -19,6 +19,12 @@ class EmailsTest {
     }
 
     @Test
+    fun dropsTheCapitalFromTheStartOfASentence() {
+        assertEquals("sam@example.com", Emails.typedAt("Sam@example.com ", true))
+        assertEquals("SamLee@example.com", Emails.typedAt("SamLee@example.com ", true))
+    }
+
+    @Test
     fun offersByTheStart() {
         val known = listOf("sam@work.example", "sam.lee@example.com", "lee@example.com")
         assertEquals(listOf("sam@work.example", "sam.lee@example.com"), Emails.startingWith(known, "sam"))

@@ -335,13 +335,18 @@ class Run:
         self.open_settings("addLanguage")
         self.d.shell("input text urdu")
         self.d.wait(3)
-        # Not the search box, which holds the word that was typed
-        found = [n for n in self.app_nodes()
-                 if n.label == "Urdu" and not n.cls.endswith("EditText")]
-        if not found:
-            raise Skip("Urdu is not in the list of languages")
-        self.d.tap(*found[0].center)
-        self.d.wait(3)
+        self.d.shell("input keyevent BACK")  # put the keyboard away
+        self.d.wait(2)
+        for _ in range(2):  # the first tap may only take the focus off the search box
+            # Not the search box, which holds the word that was typed
+            found = [n for n in self.app_nodes()
+                     if n.label == "Urdu" and not n.cls.endswith("EditText")]
+            if not found:
+                break
+            self.d.tap(*found[-1].center)
+            self.d.wait(3)
+        if any(n.label == "Add a language" for n in self.app_nodes()):
+            raise Skip(f"Urdu could not be picked: {self.labels(self.app_nodes())[:8]}")
         nodes = sorted(self.app_nodes(), key=lambda n: n.bounds[1])
         titles = [i for i, n in enumerate(nodes) if re.search("layout", n.label, re.I)]
         if not titles or titles[-1] + 1 >= len(nodes):

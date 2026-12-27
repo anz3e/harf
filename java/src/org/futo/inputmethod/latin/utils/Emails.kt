@@ -29,7 +29,9 @@ object Emails {
         val token = tokenAtEnd(text)
         if (!isWholeText && token.length == text.length) return null
         val address = token.trim { it in AROUND }
-        return address.takeIf { ADDRESS.matches(it) }
+        if (!ADDRESS.matches(address)) return null
+        // A lone capital at the start is the keyboard's own, from the start of a sentence
+        return if (address.drop(1).none { it.isUpperCase() }) address.lowercase() else address
     }
 
     /** The known addresses that [token] is the start of, the latest first. */
