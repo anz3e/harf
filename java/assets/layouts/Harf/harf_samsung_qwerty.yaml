@@ -22,7 +22,7 @@ rows:
     attributes: &letters {moreKeyMode: LettersAndActions}
   - letters:
       - [a, "!", "%"]
-      - [s, "@", "%"]
+      - [s, "@", "ﷺ", "%"]
       - [d, "#", "%"]
       - [f, "%|%", "%"]
       - [g, "^", "%"]

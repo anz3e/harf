@@ -55,6 +55,7 @@ import org.futo.inputmethod.latin.settings.SpacingAndPunctuations;
 import org.futo.inputmethod.latin.suggestions.SuggestionStripViewAccessor;
 import org.futo.inputmethod.latin.uix.actions.BugViewerKt;
 import org.futo.inputmethod.latin.utils.InputTypeUtils;
+import org.futo.inputmethod.latin.utils.Emails;
 import org.futo.inputmethod.latin.utils.QuickMath;
 import org.futo.inputmethod.latin.utils.RecapitalizeStatus;
 import org.futo.inputmethod.latin.utils.StatsUtils;
@@ -473,8 +474,15 @@ public final class InputLogic {
         mIsPickingEmojis = false;
 
         if (suggestionInfo.isKindOf(SuggestedWordInfo.KIND_DATE)
+                || suggestionInfo.isKindOf(SuggestedWordInfo.KIND_TIME)
                 || suggestionInfo.isKindOf(SuggestedWordInfo.KIND_MATH_RESULT)) {
             onPickAppendedText(settingsValues, suggestionInfo, inputTransaction);
+            return inputTransaction;
+        }
+
+        if (suggestionInfo.isKindOf(SuggestedWordInfo.KIND_PREVIOUS_WORD_NAME)
+                || suggestionInfo.isKindOf(SuggestedWordInfo.KIND_EMAIL)) {
+            onPickReplacement(settingsValues, suggestionInfo, inputTransaction);
             return inputTransaction;
         }
 
@@ -586,22 +594,61 @@ public final class InputLogic {
         mIme.keepSuggestionStrip();
     }
 
-    /** Harf: adds a date or the answer to a sum after the text. Never replaces anything. */
+    /**
+     * Harf: replaces the text the suggestion was offered for, its mPrevWordsContext: the word
+     * before the space for a name, or the start of an email address.
+     */
+    private void onPickReplacement(final SettingsValues settingsValues,
+            final SuggestedWordInfo suggestionInfo, final InputTransaction inputTransaction) {
+        final boolean isEmail = suggestionInfo.isKindOf(SuggestedWordInfo.KIND_EMAIL);
+        final String old = suggestionInfo.mPrevWordsContext;
+        if (mWordComposer.isComposingWord()) {
+            // The start of an address may still be composing.
+            if (!isEmail) return;
+            mConnection.finishComposingText();
+            mWordComposer.reset(true);
+        }
+        final CharSequence before = mConnection.getTextBeforeCursor(old.length() + 1, 0);
+        if (before == null) return;
+        final String text = before.toString();
+        final int length;
+        if (text.endsWith(old + " ")) {
+            length = old.length() + 1;
+        } else if (text.endsWith(old)) {
+            length = old.length();
+        } else {
+            return;
+        }
+        mConnection.beginBatchEdit();
+        mLastComposedWord.deactivate();
+        mConnection.deleteTextBeforeCursor(length);
+        mConnection.commitText(suggestionInfo.mWord, 1);
+        mSpaceState = SpaceState.NONE;
+        // More may follow an address right away, such as a comma.
+        if (!isEmail) insertOrSetPhantomSpace(settingsValues);
+        mConnection.endBatchEdit();
+
+        inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+        inputTransaction.setRequiresUpdateSuggestions();
+    }
+
+    /** Harf: adds a date, a time or the answer to a sum after the text. Never replaces anything. */
     private void onPickAppendedText(final SettingsValues settingsValues,
             final SuggestedWordInfo suggestionInfo, final InputTransaction inputTransaction) {
-        final boolean isDate = suggestionInfo.isKindOf(SuggestedWordInfo.KIND_DATE);
+        final boolean isWords = !suggestionInfo.isKindOf(SuggestedWordInfo.KIND_MATH_RESULT);
         mConnection.beginBatchEdit();
         if (mWordComposer.isComposingWord()) {
             commitTyped(settingsValues, LastComposedWord.NOT_A_SEPARATOR);
         }
         // Backspace must not take the text back as if it was an autocorrection.
         mLastComposedWord.deactivate();
-        if (isDate && mConnection.cursorNotPrecededByWhitespace()) {
+        if (isWords && mConnection.cursorNotPrecededByWhitespace()) {
             mConnection.commitText(" ", 1);
         }
-        mConnection.commitText(suggestionInfo.mWord, 1);
+        mConnection.commitText(
+                isWords ? suggestionInfo.mPrevWordsContext : suggestionInfo.mWord, 1);
         mSpaceState = SpaceState.NONE;
-        if (isDate) {
+        if (isWords) {
             insertOrSetPhantomSpace(settingsValues);
         } else if (settingsValues.mAltSpacesMode != Settings.SPACES_MODE_NONE) {
             // The space after the answer only comes with the next word, in case of "4+1=".
@@ -1217,6 +1264,7 @@ public final class InputLogic {
         if (inputTransaction.mSettingsValues.isWordSeparator(codePoint)
                 || Character.getType(codePoint) == Character.OTHER_SYMBOL) {
             handleSeparatorEvent(event, inputTransaction);
+            if (Character.isWhitespace(codePoint)) rememberCommittedEmail();
         } else {
             if (SpaceState.PHANTOM == inputTransaction.mSpaceState) {
                 if (mWordComposer.isCursorFrontOrMiddleOfComposingWord()) {
@@ -2539,18 +2587,17 @@ public final class InputLogic {
                 && Constants.CODE_DASH != firstCodePoint;
     }
 
+    // Harf: addresses are learned from any text box, not only email ones.
     private void rememberCommittedEmail() {
-        if(!Settings.getInstance().getCurrent().mInputAttributes.mIsEmailField) return;
-        CharSequence cs = mConnection.getTextBeforeCursor(BinaryDictionary.DICTIONARY_MAX_WORD_LENGTH, 0);
-        if(cs == null) return;
-        if(cs.length() >= BinaryDictionary.DICTIONARY_MAX_WORD_LENGTH) return;
+        if(Settings.getInstance().getCurrent().mInputAttributes.mNoLearning) return;
+        final int length = BinaryDictionary.DICTIONARY_MAX_WORD_LENGTH + 2;
+        final CharSequence cs = mConnection.getTextBeforeCursor(length, 0);
+        if(cs == null || TextUtils.indexOf(cs, '@') < 0) return;
 
-        String text = cs.toString();
-        if(text.indexOf(' ') != -1) return;
+        final String email = Emails.typedAt(cs, cs.length() < length);
+        if(email == null || email.length() >= BinaryDictionary.DICTIONARY_MAX_WORD_LENGTH) return;
 
-        if(text.indexOf('@') == -1 || text.indexOf('.') == -1) return;
-
-        mDictionaryFacilitator.onEmailTyped(text);
+        mDictionaryFacilitator.onEmailTyped(email);
     }
 
     /**

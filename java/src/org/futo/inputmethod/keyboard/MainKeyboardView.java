@@ -471,6 +471,30 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         windowContentView.addView(mDrawingPreviewPlacerView);
     }
 
+    private LanguagePopup mLanguagePopup;
+
+    @Override
+    public boolean showLanguagePicker(@Nonnull final Key spaceKey) {
+        hideLanguagePicker(false);
+        locatePreviewPlacerView();
+        getLocationInWindow(mOriginCoords);
+        mLanguagePopup = LanguagePopup.show(getContext(), mDrawingPreviewPlacerView,
+                mOriginCoords, spaceKey, mDrawableProvider);
+        return mLanguagePopup != null;
+    }
+
+    @Override
+    public void moveLanguagePicker(final int up) {
+        if (mLanguagePopup != null) mLanguagePopup.move(up);
+    }
+
+    @Override
+    public void hideLanguagePicker(final boolean pick) {
+        final LanguagePopup popup = mLanguagePopup;
+        mLanguagePopup = null;
+        if (popup != null) popup.close(pick);
+    }
+
     // Implements {@link DrawingProxy#onKeyPressed(Key,boolean)}.
     @Override
     public void onKeyPressed(@Nonnull final Key key, final boolean withPreview) {
@@ -598,6 +622,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        hideLanguagePicker(false);
         mDrawingPreviewPlacerView.removeAllViews();
     }
 
@@ -730,6 +755,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     }
 
     public void cancelAllOngoingEvents() {
+        hideLanguagePicker(false);
         mTimerHandler.cancelAllMessages();
         PointerTracker.setReleasedKeyGraphicsToAllKeys();
         mGestureFloatingTextDrawingPreview.dismissGestureFloatingPreviewText();

@@ -2,6 +2,10 @@
 <resources>
     <!-- Above a date on the suggestion strip, to tell the two dates for "kal" apart -->
     <string name="harf_strip_today">Today</string>
+    <string name="harf_strip_next">Next</string>
+    <string name="harf_strip_last">Last</string>
+    <string name="harf_strip_now">Now</string>
+    <string name="harf_strip_then">At</string>
     <string name="harf_strip_tomorrow">Tomorrow</string>
     <string name="harf_strip_yesterday">Yesterday</string>
 </resources>

@@ -297,9 +297,15 @@ public class SuggestedWords {
         public static final int KIND_EMOJI_SUGGESTION = 11;
         public static final int KIND_UNDO = 12;
         // Harf: picking one of these adds it after the text instead of replacing the word.
-        // KIND_DATE is separated by a space and has the day offset (-1, 0, 1) as mCandidateIndex.
+        // KIND_DATE is separated by a space and has the day offset as mCandidateIndex.
         public static final int KIND_DATE = 13;
         public static final int KIND_MATH_RESULT = 14;
+        // KIND_DATE and KIND_TIME add mPrevWordsContext after the words; mWord is what shows.
+        public static final int KIND_TIME = 15;
+        // A name for the word before the space, which it replaces. That word is mPrevWordsContext.
+        public static final int KIND_PREVIOUS_WORD_NAME = 16;
+        // A known email address, which replaces its start, mPrevWordsContext.
+        public static final int KIND_EMAIL = 17;
 
         public static final int KIND_FLAG_POSSIBLY_OFFENSIVE = 0x80000000;
         public static final int KIND_FLAG_EXACT_MATCH = 0x40000000;

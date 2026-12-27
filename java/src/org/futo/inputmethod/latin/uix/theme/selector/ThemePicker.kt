@@ -77,6 +77,9 @@ import org.futo.inputmethod.latin.uix.theme.presets.DynamicSystemTheme
 import org.futo.inputmethod.latin.uix.theme.presets.HarfAdaptive
 import org.futo.inputmethod.latin.uix.theme.presets.HarfAdaptiveDarkPreview
 import org.futo.inputmethod.latin.uix.theme.presets.HarfAdaptiveLightPreview
+import org.futo.inputmethod.latin.uix.theme.presets.Snowfall
+import org.futo.inputmethod.latin.uix.theme.presets.SnowfallAdaptive
+import org.futo.inputmethod.latin.uix.theme.presets.SnowfallDarkPreview
 import org.futo.inputmethod.latin.uix.theme.presets.VoiceInputTheme
 import org.futo.inputmethod.updates.openURI
 
@@ -87,6 +90,13 @@ fun ThemePreview(theme: ThemeOption, isSelected: Boolean = false, overrideName: 
         light = HarfAdaptiveLightPreview,
         dark = HarfAdaptiveDarkPreview,
         name = stringResource(HarfAdaptive.name),
+        isSelected = isSelected,
+        onClick = onClick
+    )
+    if(theme == SnowfallAdaptive) return LightDarkThemePreview(
+        light = Snowfall,
+        dark = SnowfallDarkPreview,
+        name = stringResource(SnowfallAdaptive.name),
         isSelected = isSelected,
         onClick = onClick
     )

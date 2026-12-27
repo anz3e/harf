@@ -108,6 +108,9 @@ public interface DictionaryFacilitator {
 
     void onEmailTyped(String email);
 
+    /** Harf: the email addresses typed so far, the latest first. */
+    List<String> getLearnedEmails();
+
     boolean isActive();
 
     Locale getPrimaryLocale();

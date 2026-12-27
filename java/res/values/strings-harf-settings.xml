@@ -32,8 +32,15 @@
 
     <!-- One plain sentence per change. Update this for every release. -->
     <string-array name="harf_whats_new">
-        <item>The Urdu keyboard model now works on your phone. Roman Urdu voice typing comes out in full spelling.</item>
-        <item>The same fix brings back the model\'s Urdu typing suggestions.</item>
+        <item>Dates, time, emojis and maths answers stay on the strip after a space.</item>
+        <item>Type parso, a weekday, \"time\" or \"in 3 hours\" to get the date or time.</item>
+        <item>Email addresses you type are learned on this phone and suggested.</item>
+        <item>Hold the space bar and slide to switch language. Long-press s for ﷺ.</item>
+        <item>You can turn a language off, and let the current keyboard win close calls when mixing.</item>
+        <item>Snowfall now has a true black dark version, and Harf Adaptive light is whiter.</item>
+        <item>Emoji words is now one simple table.</item>
+        <item>Urdu voice typing adds more punctuation.</item>
+        <item>The bottom row is no longer cut off.</item>
     </string-array>
 
     <!-- Payment -->
@@ -86,6 +93,12 @@
 
     <!-- Languages -->
     <string name="harf_languages_intro">Tap a language to change its layout, suggestions or voice typing.</string>
+    <string name="harf_languages_off">Off</string>
+    <string name="harf_language_on">Use this language</string>
+    <string name="harf_language_on_subtitle">Turn off to hide it from the keyboard. Its layouts and files stay.</string>
+    <string name="harf_language_on_only_one">This is the only language that is on.</string>
+    <string name="harf_languages_keyboard_wins">Current keyboard wins close calls</string>
+    <string name="harf_languages_keyboard_wins_subtitle">When mixing languages, a word that could be either goes to the keyboard you are on.</string>
     <string name="harf_languages_manage_tags">multilingual typing, mix languages, remove language, dictionary, spelling words, voice model, transformer model, smart suggestions, keyboard layouts</string>
     <string name="harf_languages_typing_ready">Typing ready</string>
     <string name="harf_languages_typing_missing">No spelling words yet</string>

@@ -51,6 +51,7 @@ import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
 import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.inputmethod.latin.utils.HarfLayoutStyle
 import org.futo.inputmethod.latin.utils.HarfLayoutStyles
+import org.futo.inputmethod.latin.utils.LanguageToggle
 import org.futo.inputmethod.latin.utils.SubtypeLocaleUtils
 import org.futo.inputmethod.v2keyboard.LayoutManager
 import java.util.Locale
@@ -79,6 +80,12 @@ val SubtypesSetting = SettingsKey(
 val ActiveSubtype = SettingsKey(
     stringPreferencesKey("activeSubtype"),
     ""
+)
+
+/** Harf: layouts of languages that are turned off, see [org.futo.inputmethod.latin.utils.LanguageToggle] */
+val HARF_OFF_SUBTYPES = SettingsKey(
+    stringSetPreferencesKey("harf_off_subtypes"),
+    setOf()
 )
 
 /** Harf: id of the keyboard style picked at first setup or in settings, see [HarfLayoutStyle] */
@@ -225,12 +232,38 @@ object Subtypes {
         val currentSetting = context.getSettingBlocking(SubtypesSetting)
 
         context.setSettingBlocking(SubtypesSetting.key, currentSetting.filter { it != value && it != value.replace("::", ":") }.toSet())
+        context.setSettingBlocking(HARF_OFF_SUBTYPES.key, context.getSettingBlocking(HARF_OFF_SUBTYPES)
+            .filter { it != value && it != value.replace("::", ":") }.toSet())
+
+        // With nothing left on, one of the languages that are off comes back
+        val off = context.getSettingBlocking(HARF_OFF_SUBTYPES)
+        if(context.getSettingBlocking(SubtypesSetting).isEmpty() && off.isNotEmpty()) {
+            setLanguageEnabled(context, LanguageToggle.languageOf(off.first()), true)
+        }
 
         if(context.getSettingBlocking(ActiveSubtype) == value) {
             context.setSettingBlocking(ActiveSubtype.key, currentSetting.find {
                 it != value
             } ?: "")
         }
+    }
+
+    /** Turns a language off or back on. Turning off the last one does nothing. */
+    fun setLanguageEnabled(context: Context, language: String, enabled: Boolean) {
+        val lists = LanguageToggle.Lists(
+            context.getSettingBlocking(SubtypesSetting),
+            context.getSettingBlocking(HARF_OFF_SUBTYPES)
+        )
+        val changed = LanguageToggle.set(lists, language, enabled)
+        if(changed == lists) return
+
+        // Move to another keyboard before the current one disappears
+        val active = context.getSettingBlocking(ActiveSubtype)
+        if(active !in changed.on) {
+            context.setSettingBlocking(ActiveSubtype.key, changed.on.first())
+        }
+        context.setSettingBlocking(SubtypesSetting.key, changed.on)
+        context.setSettingBlocking(HARF_OFF_SUBTYPES.key, changed.off)
     }
 
     // TODO: Set extra value MultilingualTyping=en;lt;etc
@@ -244,6 +277,9 @@ object Subtypes {
         val value = subtypeToString(makeSubtype(
             language.stripExtensionsIfNeeded().toString(), layout
         ))
+
+        // Adding a layout to a language that is off turns it on again
+        setLanguageEnabled(context, LanguageToggle.languageOf(value), true)
 
         val currentSetting = context.getSettingBlocking(SubtypesSetting)
 
@@ -430,9 +466,13 @@ object Subtypes {
     }
 
     fun getMultilingualBucket(context: Context, locale: Locale): List<Locale> {
+        // A language that is turned off is not mixed in either
+        val enabled = context.getSetting(SubtypesSetting).map {
+            getLocale(convertToSubtype(it))
+        }
         val set = context.getSetting(MultilingualBucketSetting).map {
             getLocale(it)
-        }
+        }.filter { it == locale || it in enabled }
         if(!set.contains(locale)) {
             return emptyList()
         } else {

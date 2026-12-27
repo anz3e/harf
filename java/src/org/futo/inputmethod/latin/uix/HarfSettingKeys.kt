@@ -31,3 +31,9 @@ val HARF_EMOJI_LEARNING = SettingsKey(
     key = booleanPreferencesKey("harf_emoji_learning"),
     default = true
 )
+
+/** Mixed typing: the language of the keyboard in use wins close calls. */
+val HARF_KEYBOARD_LANGUAGE_WINS = SettingsKey(
+    key = booleanPreferencesKey("harf_keyboard_language_wins"),
+    default = false
+)

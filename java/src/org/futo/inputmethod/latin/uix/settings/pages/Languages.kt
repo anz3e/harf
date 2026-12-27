@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.runBlocking
+import org.futo.inputmethod.latin.HARF_OFF_SUBTYPES
 import org.futo.inputmethod.latin.MultilingualBucketSetting
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.Subtypes
@@ -57,6 +58,7 @@ import org.futo.inputmethod.latin.uix.FileKind
 import org.futo.inputmethod.latin.uix.ResourceHelper
 import org.futo.inputmethod.latin.uix.getSetting
 import org.futo.inputmethod.latin.uix.icon
+import org.futo.inputmethod.latin.uix.HARF_KEYBOARD_LANGUAGE_WINS
 import org.futo.inputmethod.latin.uix.namePreferenceKeyFor
 import org.futo.inputmethod.latin.uix.settings.BottomSpacer
 import org.futo.inputmethod.latin.uix.settings.LocalDataStoreCache
@@ -79,6 +81,7 @@ import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.inputmethod.latin.uix.theme.UixThemeWrapper
 import org.futo.inputmethod.latin.uix.theme.presets.DynamicDarkTheme
 import org.futo.inputmethod.latin.utils.Dictionaries
+import org.futo.inputmethod.latin.utils.LanguageToggle
 import org.futo.inputmethod.latin.utils.SubtypeLocaleUtils
 import org.futo.inputmethod.latin.utils.WhisperFileInfo
 import org.futo.inputmethod.latin.xlm.ModelPaths
@@ -181,9 +184,10 @@ private fun useLanguageDetails(key: String, subtypes: List<InputMethodSubtype>):
 }
 
 @Composable
-private fun useEnabledLanguages(): Map<String, List<InputMethodSubtype>> {
-    val inputMethods = useDataStoreValue(SubtypesSetting)
-    return remember(inputMethods) { Subtypes.layoutsMappedByLanguage(inputMethods) }
+private fun useAllLanguages(): Map<String, List<InputMethodSubtype>> {
+    val on = useDataStoreValue(SubtypesSetting)
+    val off = useDataStoreValue(HARF_OFF_SUBTYPES)
+    return remember(on, off) { Subtypes.layoutsMappedByLanguage(on + off) }
 }
 
 private val CardShape = RoundedCornerShape(16.dp)
@@ -211,7 +215,7 @@ private fun ReadyLabel(ready: Boolean, text: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LanguageCard(details: LanguageDetails, onClick: () -> Unit) {
+private fun LanguageCard(details: LanguageDetails, off: Boolean = false, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = CardShape,
@@ -238,7 +242,13 @@ private fun LanguageCard(details: LanguageDetails, onClick: () -> Unit) {
                     style = Typography.SmallMl,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                FlowRow(
+                if(off) {
+                    Text(
+                        stringResource(R.string.harf_languages_off),
+                        style = Typography.SmallMl,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else FlowRow(
                     modifier = Modifier.padding(top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -520,8 +530,11 @@ val LanguageSettingsLite = UserSettingsMenu(
 @Preview(showBackground = true)
 @Composable
 fun LanguagesScreen(navController: NavHostController = rememberNavController()) {
-    val languages = useEnabledLanguages()
+    val languages = useAllLanguages()
     val keys = remember(languages) { languages.keys.sorted() }
+    val on = useDataStoreValue(SubtypesSetting)
+    val languagesOn = remember(on) { on.map { LanguageToggle.languageOf(it) }.toSet() }
+    val keyboardWins = useDataStore(HARF_KEYBOARD_LANGUAGE_WINS)
 
     LazyColumn {
         item {
@@ -539,7 +552,7 @@ fun LanguagesScreen(navController: NavHostController = rememberNavController()) 
         }
 
         items(keys, key = { it }) { key ->
-            LanguageCard(useLanguageDetails(key, languages[key]!!)) {
+            LanguageCard(useLanguageDetails(key, languages[key]!!), off = key !in languagesOn) {
                 navController.navigate(Route.Language(key))
             }
         }
@@ -547,6 +560,14 @@ fun LanguagesScreen(navController: NavHostController = rememberNavController()) 
         item {
             AddLanguageCard { navController.navigate("addLanguage") }
             Spacer(Modifier.padding(8.dp))
+            if(keys.size > 1) {
+                SettingToggleRaw(
+                    title = stringResource(R.string.harf_languages_keyboard_wins),
+                    subtitle = stringResource(R.string.harf_languages_keyboard_wins_subtitle),
+                    enabled = keyboardWins.value,
+                    setValue = { keyboardWins.setValue(it) }
+                )
+            }
             languageFilesItem.component()
             BottomSpacer()
         }
@@ -614,7 +635,7 @@ private fun LanguageResourceItem(
 @Composable
 fun LanguageScreen(navController: NavHostController, key: String) {
     val context = LocalContext.current
-    val languages = useEnabledLanguages()
+    val languages = useAllLanguages()
     val multilingualBucket = useDataStore(MultilingualBucketSetting)
 
     var menuOpen by remember { mutableStateOf(false) }
@@ -625,6 +646,9 @@ fun LanguageScreen(navController: NavHostController, key: String) {
     val subtypes = languages[key] ?: return
     val locale = remember(key) { Subtypes.getLocale(key) }
     val details = useLanguageDetails(key, subtypes)
+    val on = useDataStoreValue(SubtypesSetting)
+    val isOn = on.any { LanguageToggle.languageOf(it) == key }
+    val isOnlyOne = isOn && on.all { LanguageToggle.languageOf(it) == key }
 
     openResource?.let { kind ->
         ConfirmResourceActionDialog(
@@ -688,6 +712,17 @@ fun LanguageScreen(navController: NavHostController, key: String) {
                 }
             }
         }
+
+        SettingToggleRaw(
+            title = stringResource(R.string.harf_language_on),
+            subtitle = stringResource(
+                if(isOnlyOne) R.string.harf_language_on_only_one
+                else R.string.harf_language_on_subtitle
+            ),
+            enabled = isOn,
+            disabled = isOnlyOne,
+            setValue = { Subtypes.setLanguageEnabled(context, key, it) }
+        )
 
         if(details.words == null) {
             Tip(stringResource(R.string.language_settings_warning_language_has_no_dict))

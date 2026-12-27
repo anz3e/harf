@@ -4,53 +4,102 @@ import java.util.Calendar
 import java.util.Locale
 
 /**
- * Dates for day words: "aaj" or "today" gives today's, "kal" means both tomorrow and yesterday so
- * it gives both.
+ * Dates for day words. "aaj" gives today's, "kal" means both tomorrow and yesterday so it gives
+ * both, "parso" the day after and the day before. A weekday gives the next and the last one;
+ * "agle"/"next" or "pichle"/"last" before it picks one of them.
  *
  * Kept free of Android so it can be unit tested.
  */
 object DateWords {
-    /** [dayOffset] is 0 for today, 1 for tomorrow and -1 for yesterday. */
-    data class Match(val dayOffset: Int, val text: String)
+    /** [dayOffset] is 0 for today, positive for days ahead and negative for days back. */
+    data class Match(val dayOffset: Int, val text: String) {
+        /** What a tap adds after the words, "(27 Dec)". */
+        val appended: String
+            get() = "(" + text.substring(text.indexOfFirst { it == ',' || it == '،' } + 2) + ")"
+    }
 
-    private val TODAY = intArrayOf(0)
-    private val TOMORROW = intArrayOf(1)
-    private val YESTERDAY = intArrayOf(-1)
-    private val TOMORROW_OR_YESTERDAY = intArrayOf(1, -1)
+    private val TODAY = setOf("today", "aaj", "aj", "آج")
+    private val TOMORROW = setOf("tomorrow", "tmrw")
+    private val YESTERDAY = setOf("yesterday", "yday")
+    private val TOMORROW_OR_YESTERDAY = setOf("kal", "kl", "کل")
+    private val TWO_DAYS = setOf("parso", "parsu", "parson", "پرسوں")
 
-    private val LATIN = mapOf(
-        "today" to TODAY, "aaj" to TODAY,
-        "tomorrow" to TOMORROW,
-        "yesterday" to YESTERDAY,
-        "kal" to TOMORROW_OR_YESTERDAY,
-    )
-    private val URDU = mapOf("آج" to TODAY, "کل" to TOMORROW_OR_YESTERDAY)
+    private val WEEKDAY_NAMES: Map<String, Int> = buildMap {
+        fun day(day: Int, vararg names: String) = names.forEach { put(it, day) }
+        day(Calendar.MONDAY, "monday", "peer", "pir", "پیر")
+        day(Calendar.TUESDAY, "tuesday", "mangal", "منگل")
+        day(Calendar.WEDNESDAY, "wednesday", "budh", "بدھ")
+        day(Calendar.THURSDAY, "thursday", "jumeraat", "jumerat", "jumeraaat", "جمعرات")
+        day(Calendar.FRIDAY, "friday", "jumma", "juma", "jummah", "jumah", "جمعہ", "جمعے")
+        day(Calendar.SATURDAY, "saturday")
+        day(Calendar.SUNDAY, "sunday", "itwar", "itvar", "aitwar", "اتوار")
+    }
+
+    // On its own "hafta" usually means a week, so it only counts as Saturday after next or last.
+    private val SATURDAY_AFTER_NEXT_OR_LAST = setOf("hafta", "haftay", "ہفتہ", "ہفتے")
+
+    private val NEXT = setOf("next", "agla", "agle", "agli", "agly", "aglay", "اگلا", "اگلے", "اگلی")
+    private val LAST = setOf(
+        "last", "pichla", "pichle", "pichli", "pichly", "pichlay", "پچھلا", "پچھلے", "پچھلی")
 
     // "kal" is a different word in some languages.
     private val LANGUAGES = setOf("en", "ur")
 
-    private val WEEKDAYS = listOf(
-        "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
+    private val WEEKDAYS = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
     private val MONTHS = listOf(
-        "January", "February", "March", "April", "May", "June",
-        "July", "August", "September", "October", "November", "December")
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
     private val URDU_WEEKDAYS = listOf(
         "اتوار", "پیر", "منگل", "بدھ", "جمعرات", "جمعہ", "ہفتہ")
     private val URDU_MONTHS = listOf(
         "جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون",
         "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر")
 
-    /** Dates for [word] typed on a [language] keyboard, by the clock in [now]. */
-    fun matches(word: String, language: String, now: Calendar = Calendar.getInstance()): List<Match> {
+    // Arabic keyboards type the same letters with their own code points.
+    private fun plain(word: String) = word.replace("\u0627\u0653", "\u0622")
+        .replace('\u0643', '\u06A9').lowercase(Locale.ROOT)
+
+    /**
+     * Dates for [word] typed on a [language] keyboard, by the clock in [now]. [previous] is the
+     * word before it, if any. The next day comes before the last one.
+     */
+    fun matches(
+        word: String,
+        language: String,
+        now: Calendar = Calendar.getInstance(),
+        previous: String? = null,
+    ): List<Match> {
         if (language !in LANGUAGES) return emptyList()
-        // Arabic keyboards type the same letters with their own code points.
-        val plain = word.replace("\u0627\u0653", "\u0622").replace('\u0643', '\u06A9')
-        val urdu = URDU[plain]
-        val offsets = urdu ?: LATIN[word.lowercase(Locale.ROOT)] ?: return emptyList()
-        return offsets.map { Match(it, format(now, it, urdu != null)) }
+        val key = plain(word)
+        val before = previous?.let(::plain)
+        val next = before in NEXT
+        val last = before in LAST
+        fun either(ahead: Int, back: Int) = when {
+            next -> listOf(ahead)
+            last -> listOf(back)
+            else -> listOf(ahead, back)
+        }
+
+        val weekday = WEEKDAY_NAMES[key]
+            ?: if ((next || last) && key in SATURDAY_AFTER_NEXT_OR_LAST) Calendar.SATURDAY else null
+        val offsets = when {
+            weekday != null -> {
+                // Today's own weekday means a week ahead and a week back.
+                val ahead = (weekday - now.get(Calendar.DAY_OF_WEEK) + 7) % 7
+                either(if (ahead == 0) 7 else ahead, if (ahead == 0) -7 else ahead - 7)
+            }
+            key in TODAY -> listOf(0)
+            key in TOMORROW -> listOf(1)
+            key in YESTERDAY -> listOf(-1)
+            key in TOMORROW_OR_YESTERDAY -> listOf(1, -1)
+            key in TWO_DAYS -> either(2, -2)
+            else -> return emptyList()
+        }
+        val urdu = key.any { it in '\u0600'..'\u06FF' }
+        return offsets.map { Match(it, format(now, it, urdu)) }
     }
 
-    private fun format(now: Calendar, dayOffset: Int, urdu: Boolean): String {
+    /** "Sun, 27 Dec": the weekday, the day and the month, never the year. */
+    fun format(now: Calendar, dayOffset: Int, urdu: Boolean): String {
         val day = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, dayOffset) }
         val weekday = day.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY
         val month = day.get(Calendar.MONTH)

@@ -1,18 +1,19 @@
 package org.futo.inputmethod.latin.uix.settings.pages
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -42,31 +43,23 @@ import org.futo.inputmethod.latin.utils.EmojiEdits
 import org.futo.inputmethod.latin.utils.EmojiLearning
 import org.futo.inputmethod.latin.utils.EmojiWords
 
+/** One row of the table: the word on the left and its emojis on the right. */
 @Composable
-private fun EmojiWordItem(
-    word: String,
-    emojis: List<String>,
-    edit: () -> Unit,
-    remove: (() -> Unit)?,
-) {
-    SettingItem(
-        title = word,
-        subtitle = if (emojis.isEmpty()) {
-            stringResource(R.string.harf_emoji_words_none)
-        } else {
-            emojis.joinToString(" ")
-        },
-        onClick = edit,
-        compact = true
-    ) {
-        if (remove != null) {
-            IconButton(onClick = remove) {
-                Icon(
-                    Icons.Default.Clear,
-                    contentDescription = stringResource(R.string.harf_emoji_words_remove_word, word)
-                )
-            }
+private fun EmojiWordRow(word: String, emojis: List<String>, edit: () -> Unit) {
+    Column {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = edit).padding(20.dp, 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(word, modifier = Modifier.weight(1.0f))
+            Text(
+                if (emojis.isEmpty()) stringResource(R.string.harf_emoji_words_none)
+                else emojis.joinToString(" "),
+                textAlign = TextAlign.End
+            )
         }
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
     }
 }
 
@@ -77,6 +70,7 @@ private fun EmojiWordDialog(
     canReset: Boolean,
     onSave: (List<String>) -> Unit,
     onReset: () -> Unit,
+    onRemove: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     var text by rememberSaveable(word) { mutableStateOf(current.joinToString(" ")) }
@@ -97,6 +91,11 @@ private fun EmojiWordDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(stringResource(R.string.harf_emoji_words_edit_hint))
+                if (onRemove != null) {
+                    TextButton(onClick = onRemove) {
+                        Text(stringResource(R.string.harf_emoji_words_remove_word, word))
+                    }
+                }
             }
         },
         confirmButton = {
@@ -123,19 +122,6 @@ private fun EmojiWordDialog(
     )
 }
 
-private fun LazyListScope.emojiWordSection(
-    title: Int,
-    words: List<Pair<String, List<String>>>,
-    edit: (String, List<String>) -> Unit,
-    remove: (String) -> Unit,
-) {
-    if (words.isEmpty()) return
-    item(key = "title-$title") { ScreenTitle(stringResource(title)) }
-    items(words, key = { "$title-${it.first}" }) { (word, emojis) ->
-        EmojiWordItem(word, emojis, edit = { edit(word, emojis) }, remove = { remove(word) })
-    }
-}
-
 /** The words that suggest emojis: the user's own, the learned ones and the built-in list. */
 @Composable
 fun HarfEmojiWordsScreen(navController: NavHostController = rememberNavController()) {
@@ -155,11 +141,14 @@ fun HarfEmojiWordsScreen(navController: NavHostController = rememberNavControlle
     val query = search.trim().lowercase()
     fun shown(word: String) = query.isEmpty() || word.contains(query)
 
-    val own = edits.entries.filter { shown(it.key) }.map { it.key to it.value }
-    val picked = learned.words.keys.filter { it !in edits && shown(it) }
-        .map { it to learned.exact(it) }
-    val listed = builtIn.entries.filter { it.key !in edits && shown(it.key) }
-        .map { it.key to it.value }
+    // One table: the user's own entry for a word wins over what was learned and the built-in one.
+    val words = remember(edits, learned) {
+        (edits.keys + learned.words.keys + builtIn.keys).toSortedSet().map { word ->
+            word to (edits[word]
+                ?: (learned.exact(word) + builtIn[word].orEmpty()).distinct().take(EmojiWords.MAX))
+        }
+    }
+    val rows = words.filter { shown(it.first) }
 
     val edit = { word: String, emojis: List<String> -> editing = word to emojis }
     val newWord = EmojiEdits.cleanWord(search)
@@ -175,6 +164,15 @@ fun HarfEmojiWordsScreen(navController: NavHostController = rememberNavControlle
                 subtitle = stringResource(R.string.harf_emoji_words_learn_subtitle),
                 setting = HARF_EMOJI_LEARNING
             )
+        }
+        if (learned.words.isNotEmpty()) {
+            item(key = "forget") {
+                SettingItem(
+                    title = stringResource(R.string.harf_emoji_words_forget_all),
+                    subtitle = stringResource(R.string.harf_emoji_words_forget_all_subtitle),
+                    onClick = { forgettingAll = true }
+                ) { }
+            }
         }
         item(key = "search") {
             TextField(
@@ -195,25 +193,8 @@ fun HarfEmojiWordsScreen(navController: NavHostController = rememberNavControlle
                 ) { }
             }
         }
-
-        emojiWordSection(R.string.harf_emoji_words_yours, own, edit) { word ->
-            // For a built-in word this brings its own emojis back.
-            scope.launch { EmojiSuggester.resetWord(context, word) }
-        }
-        emojiWordSection(R.string.harf_emoji_words_learned, picked, edit) { word ->
-            scope.launch { EmojiSuggester.forgetLearned(context, word) }
-        }
-        if (query.isEmpty() && learned.words.isNotEmpty()) {
-            item(key = "forget") {
-                SettingItem(
-                    title = stringResource(R.string.harf_emoji_words_forget_all),
-                    subtitle = stringResource(R.string.harf_emoji_words_forget_all_subtitle),
-                    onClick = { forgettingAll = true }
-                ) { }
-            }
-        }
-        emojiWordSection(R.string.harf_emoji_words_built_in, listed, edit) { word ->
-            scope.launch { EmojiSuggester.setWord(context, word, emptyList()) }
+        items(rows, key = { "word-${it.first}" }) { (word, emojis) ->
+            EmojiWordRow(word, emojis) { edit(word, emojis) }
         }
     }
 
@@ -229,6 +210,16 @@ fun HarfEmojiWordsScreen(navController: NavHostController = rememberNavControlle
             },
             onReset = {
                 scope.launch { EmojiSuggester.resetWord(context, word) }
+                editing = null
+            },
+            onRemove = if (word !in edits && word !in builtIn && word !in learned.words) null
+            else fun() {
+                scope.launch {
+                    EmojiSuggester.forgetLearned(context, word)
+                    // A built-in word stays, with no emojis. Any other goes away.
+                    if (word in builtIn) EmojiSuggester.setWord(context, word, emptyList())
+                    else EmojiSuggester.resetWord(context, word)
+                }
                 editing = null
             },
             onDismiss = { editing = null }

@@ -31,6 +31,8 @@ import org.futo.inputmethod.latin.ContactNames;
 import org.futo.inputmethod.latin.InputAttributes;
 import org.futo.inputmethod.latin.R;
 import org.futo.inputmethod.latin.Subtypes;
+import org.futo.inputmethod.latin.uix.DataStoreHelper;
+import org.futo.inputmethod.latin.uix.HarfSettingKeysKt;
 import org.futo.inputmethod.latin.uix.actions.ActionRegistry;
 import org.futo.inputmethod.latin.uix.actions.IncognitoMode;
 import org.futo.inputmethod.latin.uix.actions.RegistryKt;
@@ -116,6 +118,7 @@ public class SettingsValues {
     public final int mAltSpacesMode;
 
     public final List<Locale> mMultilingualLocales;
+    public final boolean mHarfKeyboardLanguageWins;
 
     // From the input box
     @Nonnull
@@ -274,6 +277,8 @@ public class SettingsValues {
                 defaultKeyPreviewDismissEndScale);
 
         mMultilingualLocales = Subtypes.INSTANCE.getMultilingualBucket(context, mLocale);
+        mHarfKeyboardLanguageWins = DataStoreHelper.getSetting(
+                HarfSettingKeysKt.getHARF_KEYBOARD_LANGUAGE_WINS());
 
         mDisplayOrientation = res.getConfiguration().orientation;
         mAppWorkarounds = new AsyncResultHolder<>("AppWorkarounds");

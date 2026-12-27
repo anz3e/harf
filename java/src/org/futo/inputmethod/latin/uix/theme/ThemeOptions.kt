@@ -22,6 +22,7 @@ import org.futo.inputmethod.latin.uix.theme.presets.Gradient1
 import org.futo.inputmethod.latin.uix.theme.presets.HarfAdaptive
 import org.futo.inputmethod.latin.uix.theme.presets.HotDog
 import org.futo.inputmethod.latin.uix.theme.presets.Snowfall
+import org.futo.inputmethod.latin.uix.theme.presets.SnowfallAdaptive
 import org.futo.inputmethod.latin.uix.theme.presets.SteelGray
 import org.futo.inputmethod.latin.uix.theme.presets.Sunflower
 import org.futo.inputmethod.latin.uix.theme.presets.VoiceInputTheme
@@ -52,6 +53,7 @@ val ThemeOptions = mapOf(
 
     Sunflower.key to Sunflower,
     Snowfall.key to Snowfall,
+    SnowfallAdaptive.key to SnowfallAdaptive,
     SteelGray.key to SteelGray,
     Emerald.key to Emerald,
     CottonCandy.key to CottonCandy,

@@ -54,8 +54,7 @@ private val darkScheme = extendedDarkColorScheme(
     hintColor=Color(0xFF9A9A9A),
 ).withHarfKeys()
 
-// The dark theme turned around: letters stay the most prominent keys, function keys sit between
-// them and the background.
+// A pure white background with light grey keys. Shift, delete and enter are a little darker.
 private val lightScheme = extendedLightColorScheme(
     primary=Color(0xFF242424),
     onPrimary=Color(0xFFFAFAFA),
@@ -75,15 +74,15 @@ private val lightScheme = extendedLightColorScheme(
     onErrorContainer=Color(0xFF732323),
     outline=Color(0xFF747474),
     outlineVariant=Color(0xFFC6C6C6),
-    surface=Color(0xFFF3F3F3),
+    surface=Color(0xFFFFFFFF),
     onSurface=Color(0xFF111111),
     onSurfaceVariant=Color(0xFF5C5C5C),
-    surfaceContainerHighest=Color(0xFFDCDCDC),
-    keyboardSurface=Color(0xFFDEDEDE),
-    keyboardContainer=Color(0xFFFFFFFF),
-    keyboardContainerVariant=Color(0xFFEDEDED),
+    surfaceContainerHighest=Color(0xFFE4E4E4),
+    keyboardSurface=Color(0xFFFFFFFF),
+    keyboardContainer=Color(0xFFECECEC),
+    keyboardContainerVariant=Color(0xFFDADADA),
     onKeyboardContainer=Color(0xFF111111),
-    keyboardPress=Color(0xFFC4C4C4),
+    keyboardPress=Color(0xFFBEBEBE),
     primaryTransparent=Color(0xFF242424).copy(alpha = 0.3f),
     onSurfaceTransparent=Color(0xFF111111).copy(alpha = 0.1f),
     hintColor=Color(0xFF5C5C5C),

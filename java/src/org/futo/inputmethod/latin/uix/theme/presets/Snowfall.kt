@@ -1,9 +1,11 @@
 package org.futo.inputmethod.latin.uix.theme.presets
 
+import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import org.futo.inputmethod.latin.R
+import org.futo.inputmethod.latin.uix.extendedDarkColorScheme
 import org.futo.inputmethod.latin.uix.extendedLightColorScheme
 import org.futo.inputmethod.latin.uix.theme.ThemeOption
 import org.futo.inputmethod.latin.uix.theme.selector.ThemePreview
@@ -51,6 +53,66 @@ val Snowfall = ThemeOption(
     available = { true }
 ) {
     lightScheme
+}
+
+// Harf: Snowfall after dark. True black, grey keys like Harf Adaptive, and the near black enter
+// key turned light.
+private val darkScheme = extendedDarkColorScheme(
+    primary=Color(0xFFE8E8E8),
+    onPrimary=Color(0xFF141414),
+    primaryContainer=Color(0xFF3A3A3A),
+    onPrimaryContainer=Color(0xFFF2F2F2),
+    secondary=Color(0xFFC8C8C8),
+    onSecondary=Color(0xFF1A1A1A),
+    secondaryContainer=Color(0xFF2A2A2A),
+    onSecondaryContainer=Color(0xFFDADADA),
+    tertiary=Color(0xFFD0D0D0),
+    onTertiary=Color(0xFF1A1A1A),
+    tertiaryContainer=Color(0xFF333333),
+    onTertiaryContainer=Color(0xFFE8E8E8),
+    error=Color(0xFFFA6060),
+    onError=Color(0xFF3D1111),
+    errorContainer=Color(0xFF732323),
+    onErrorContainer=Color(0xFFFFD6D6),
+    outline=Color(0xFF8A8A8A),
+    outlineVariant=Color(0xFF2E2E2E),
+    surface=Color(0xFF000000),
+    onSurface=Color(0xFFFFFFFF),
+    onSurfaceVariant=Color(0xFF9A9A9A),
+    surfaceContainerHighest=Color(0xFF2A2A2A),
+    shadow=Color(0xFF000000).copy(alpha = 0.7f),
+    keyboardSurface=Color(0xFF000000),
+    keyboardSurfaceDim=Color(0xFF000000),
+    keyboardContainer=Color(0xFF2A2A2A),
+    keyboardContainerVariant=Color(0xFF1F1F1F),
+    onKeyboardContainer=Color(0xFFFFFFFF),
+    keyboardPress=Color(0xFF454545),
+    keyboardFade0=Color(0xFF000000),
+    keyboardFade1=Color(0xFF000000),
+    primaryTransparent=Color(0xFFE8E8E8).copy(alpha = 0.3f),
+    onSurfaceTransparent=Color(0xFFFFFFFF).copy(alpha = 0.1f),
+)
+
+internal val SnowfallDarkPreview = ThemeOption(
+    dynamic = false,
+    key = "SnowfallDarkPreview",
+    name = R.string.harf_theme_snowfall_adaptive,
+    available = { true }
+) {
+    darkScheme
+}
+
+/** Snowfall by day and true black by night, following the system. */
+val SnowfallAdaptive = ThemeOption(
+    dynamic = true,
+    key = "SnowfallAdaptive",
+    name = R.string.harf_theme_snowfall_adaptive,
+    available = { true }
+) {
+    val isNight = (it.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
+    if(isNight) darkScheme else lightScheme
 }
 
 @Composable

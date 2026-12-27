@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="harf_theme_adaptive">Harf Adaptive</string>
+    <string name="harf_theme_snowfall_adaptive">Snowfall Adaptive</string>
 
     <string name="harf_layout_style_title">Keyboard style</string>
     <string name="harf_layout_style_text">Changes the bottom row, the symbol pages and what a long press offers. It applies to English, Roman Urdu and Urdu. Other languages keep their layout.</string>

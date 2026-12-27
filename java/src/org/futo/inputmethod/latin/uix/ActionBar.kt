@@ -133,6 +133,7 @@ import org.futo.inputmethod.latin.SuggestedWords.SuggestedWordInfo
 import org.futo.inputmethod.latin.SuggestedWords.SuggestedWordInfo.KIND_DATE
 import org.futo.inputmethod.latin.SuggestedWords.SuggestedWordInfo.KIND_EMOJI_SUGGESTION
 import org.futo.inputmethod.latin.SuggestedWords.SuggestedWordInfo.KIND_MATH_RESULT
+import org.futo.inputmethod.latin.SuggestedWords.SuggestedWordInfo.KIND_TIME
 import org.futo.inputmethod.latin.SuggestedWords.SuggestedWordInfo.KIND_TYPED
 import org.futo.inputmethod.latin.SuggestionBlacklist
 import org.futo.inputmethod.latin.common.Constants
@@ -424,7 +425,7 @@ fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean,
     }
 }
 
-/** A date to add after a day word, with the day it is for on top. */
+/** A date or time to add after the words, with what it is for on top. */
 @Composable
 private fun RowScope.DateSuggestionItem(date: SuggestedWordInfo, onClick: () -> Unit) {
     val color = LocalKeyboardScheme.current.onSurfaceVariant
@@ -437,10 +438,14 @@ private fun RowScope.DateSuggestionItem(date: SuggestedWordInfo, onClick: () -> 
             .testTag("SuggestionItem")
     ) {
         AutoFitText(
-            stringResource(when(date.mCandidateIndex) {
-                0 -> R.string.harf_strip_today
-                1 -> R.string.harf_strip_tomorrow
-                else -> R.string.harf_strip_yesterday
+            stringResource(when {
+                date.kind == KIND_TIME && date.mCandidateIndex == 0 -> R.string.harf_strip_now
+                date.kind == KIND_TIME -> R.string.harf_strip_then
+                date.mCandidateIndex == 0 -> R.string.harf_strip_today
+                date.mCandidateIndex == 1 -> R.string.harf_strip_tomorrow
+                date.mCandidateIndex == -1 -> R.string.harf_strip_yesterday
+                date.mCandidateIndex > 0 -> R.string.harf_strip_next
+                else -> R.string.harf_strip_last
             }),
             style = suggestionStyleAlternative.copy(
                 color = color, fontSize = 10.sp, lineHeight = 12.sp),
@@ -531,11 +536,11 @@ fun makeSuggestionLayout(words: SuggestedWords, blacklist: SuggestionBlacklist?,
         it.kind == KIND_EMOJI_SUGGESTION
     }
 
-    val dateMatches = words.mSuggestedWordInfoList.filter { it.kind == KIND_DATE }
+    val dateMatches = words.mSuggestedWordInfoList.filter { it.kind == KIND_DATE || it.kind == KIND_TIME }
     val mathResult = words.mSuggestedWordInfoList.firstOrNull { it.kind == KIND_MATH_RESULT }
 
     val sortedMatches = words.mSuggestedWordInfoList.filter {
-        it.kind != KIND_DATE && it.kind != KIND_MATH_RESULT && it != typedWord && it.kind != KIND_TYPED && it != autocorrectMatch && !emojiMatches.contains(it)
+        it.kind != KIND_DATE && it.kind != KIND_TIME && it.kind != KIND_MATH_RESULT && it != typedWord && it.kind != KIND_TYPED && it != autocorrectMatch && !emojiMatches.contains(it)
             // Do not include the verbatim word when autocorrecting to avoid such duplicate word situation:
             // [ hid | **his** | "hid" ]
             && (isGestureBatch || autocorrectMatch == null || typedWord == null || it.mWord != typedWord.mWord)
@@ -596,7 +601,7 @@ fun RowScope.SuggestionItems(
     SideEffect { stripShown[0] = true }
 
     val suggestionItem = @Composable { suggestion: SuggestedWordInfo? ->
-        if(suggestion != null && suggestion.kind == KIND_DATE) {
+        if(suggestion != null && (suggestion.kind == KIND_DATE || suggestion.kind == KIND_TIME)) {
             DateSuggestionItem(suggestion) { onClick(words.indexOf(suggestion)) }
         } else if(suggestion != null) {
             val idx = words.indexOf(suggestion)
@@ -624,8 +629,14 @@ fun RowScope.SuggestionItems(
     var right: SuggestedWordInfo? = null
     when {
         layout.mathResult != null -> {
-            single = true
+            // Alone right after "=", with the guesses for the next word once space is pressed.
+            single = layout.sortedMatches.isEmpty()
             middle = layout.mathResult
+            left = layout.sortedMatches.getOrNull(0)
+            when {
+                layout.emojiMatches.isNotEmpty() -> showEmojis = true
+                else -> right = layout.sortedMatches.getOrNull(1)
+            }
         }
 
         layout.dateMatches.isNotEmpty() -> {

@@ -44,6 +44,18 @@ Paths are relative to the repo root.
 | `.github/workflows/release.yml` | builds a signed `assembleUnstableRelease` APK on a `v*` tag and publishes it as a GitHub release; signing comes only from repository secrets | automatic releases without the PC |
 | `java/src/.../credits/ThirdPartyList.kt`, `License.kt` | adds a "FUTO Swipe" entry ("Swipe typing powered by FUTO Swipe") at the top of Credits, showing the full FUTO Model Weights License 1.0 read from `java/assets/futo-swipe/LICENSE.md` | the swipe weights' license requires a visible notice to end users before the app is shared; keep it if you touch Credits |
 
+### Added in 0.37-urdu6
+
+| File | Change | Why |
+|---|---|---|
+| `latin/utils/DateWords.kt`, `TimeWords.kt`, `LastWords.kt`, `engine/general/GeneralIME.kt`, `InputLogic.java` | more date words, times, and suggestions that stay after the space | the last word is read from the text, so it survives the space |
+| `latin/utils/Emails.kt`, `DictionaryFacilitatorImpl.java` | emails learned in any field and offered anywhere | never in password or incognito fields |
+| `keyboard/LanguagePopup.kt`, `PointerTracker.java`, `latin/utils/LanguageList.kt` | hold space, slide, release to change language | only when the space bar swipe moves the cursor; otherwise the old dialog |
+| `latin/utils/LanguageToggle.kt`, `latin/Subtypes.kt`, `uix/settings/pages/Languages.kt` | languages turned off are kept in `harf_off_subtypes` | everything that lists languages reads `subtypes`, so it needs no change |
+| `DictionaryFacilitatorImpl.java` `updateDictionaryGroupWeights` | setting that marks other languages down by 0.9 | the keyboard in use wins close calls |
+| `voiceinput-shared/.../MultiModelRunner.kt` | a punctuated Urdu hint in the prompt, after the glossary | the model leaves marks out without one; a long glossary is cut from its start |
+| `uix/theme/presets/Snowfall.kt`, `HarfAdaptive.kt`, `keyboard/KeyboardView.java` | Snowfall Adaptive, whiter light theme, bottom row clip | |
+
 ### Added in 0.37-urdu5
 
 | File | Change | Why |

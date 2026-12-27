@@ -22,6 +22,10 @@ import kotlin.math.min
 
 private const val TAG = "MultiModelRunner"
 
+/** Harf: punctuated Urdu with about one comma in four places, for the model to copy. */
+private const val URDU_PUNCTUATION_HINT =
+    "السلام علیکم، آپ کیسے ہیں؟ میں ٹھیک ہوں۔ دیکھیں، اگر آپ چاہیں، تو کل ملتے ہیں، ورنہ، پرسوں سہی۔ شکریہ۔"
+
 data class MultiModelRunConfiguration(
     val primaryModel: ModelLoader,
     val languageSpecificModels: Map<Language, ModelLoader>,
@@ -173,6 +177,15 @@ class MultiModelRunner(
             ""
         }
 
+        // Harf: the model writes Urdu with few marks unless it is first shown some. This goes
+        // last, because a long glossary is cut from its start.
+        fun promptFor(language: Language?): String =
+            if(language == Language.Urdu) {
+                listOf(glossary, URDU_PUNCTUATION_HINT).filter { it.isNotEmpty() }.joinToString(" ")
+            } else {
+                glossary
+            }
+
         suspend fun inferAs(
             model: WhisperGGML,
             samples: FloatArray,
@@ -180,7 +193,7 @@ class MultiModelRunner(
             onPartialResult: (String) -> Unit
         ): String = model.infer(
             samples = samples,
-            prompt = glossary,
+            prompt = promptFor(language),
             languages = arrayOf(language.toWhisperString()),
             bailLanguages = arrayOf(),
             decodingMode = DecodingMode.BeamSearch5,
@@ -209,7 +222,7 @@ class MultiModelRunner(
             callback.updateStatus(InferenceState.Encoding)
             primaryModel.infer(
                 samples = samples,
-                prompt = glossary,
+                prompt = promptFor(decodingConfiguration.languages.singleOrNull()),
                 languages = allowedLanguages,
                 bailLanguages = bailLanguages,
                 decodingMode = DecodingMode.BeamSearch5,
@@ -227,7 +240,7 @@ class MultiModelRunner(
 
             specificModel.infer(
                 samples = samples,
-                prompt = glossary,
+                prompt = promptFor(language),
                 languages = arrayOf(e.language),
                 bailLanguages = arrayOf(),
                 decodingMode = DecodingMode.BeamSearch5,

@@ -27,6 +27,7 @@ import org.futo.inputmethod.annotations.UsedForTesting;
 import org.futo.inputmethod.keyboard.Keyboard;
 import org.futo.inputmethod.keyboard.KeyboardId;
 import org.futo.inputmethod.keyboard.KeyboardLayout;
+import org.futo.inputmethod.latin.makedict.WordProperty;
 import org.futo.inputmethod.latin.NgramContext.WordInfo;
 import org.futo.inputmethod.latin.SuggestedWords.SuggestedWordInfo;
 import org.futo.inputmethod.latin.common.ComposedData;
@@ -74,6 +75,8 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
 
     @androidx.annotation.Nullable
     private EmailDictionary mEmailDictionary = null;
+    // Harf: the addresses in mEmailDictionary, read from it once.
+    private volatile List<String> mLearnedEmails = null;
     private List<DictionaryGroup> mDictionaryGroups = new ArrayList<>();
     private volatile CountDownLatch mLatchForWaitingLoadingMainDictionaries = new CountDownLatch(0);
     // To synchronize assigning mDictionaryGroup to ensure closing dictionaries.
@@ -162,6 +165,7 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         public static final float WEIGHT_FOR_MOST_PROBABLE_LANGUAGE = 1.0f;
         public static final float WEIGHT_FOR_GESTURING_IN_NOT_MOST_PROBABLE_LANGUAGE = 0.3f;
         public static final float WEIGHT_FOR_TYPING_IN_NOT_MOST_PROBABLE_LANGUAGE = 0.8f;
+        public static final float WEIGHT_FOR_OTHER_KEYBOARD = 0.9f;
 
         /**
          * The locale associated with the dictionary group.
@@ -295,9 +299,29 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         if (domain.startsWith(".") || domain.endsWith(".")) return;
 
         if(mEmailDictionary != null) {
+            final ArrayList<String> emails = new ArrayList<>(getLearnedEmails());
+            emails.remove(email);
+            emails.add(0, email);
             mEmailDictionary.addEntryNow(NgramContext.BEGINNING_OF_SENTENCE, 32, email);
             mEmailDictionary.addEntryNow(NgramContext.EMAIL_DOMAIN, 32, domain);
+            mLearnedEmails = emails;
         }
+    }
+
+    @Override
+    public List<String> getLearnedEmails() {
+        final EmailDictionary dictionary = mEmailDictionary;
+        if (dictionary == null) return Collections.emptyList();
+        final List<String> known = mLearnedEmails;
+        if (known != null) return known;
+        final WordProperty[] words = dictionary.getWordPropertiesForSyncing();
+        if (words == null) return Collections.emptyList();
+        final ArrayList<String> emails = new ArrayList<>();
+        for (final WordProperty word : words) {
+            if (word.mWord.indexOf('@') > 0) emails.add(word.mWord);
+        }
+        mLearnedEmails = emails;
+        return emails;
     }
 
     @Override
@@ -400,6 +424,7 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         if(usePersonalizedDicts && (forceReloadAllDictionaries || mEmailDictionary == null)) {
             if(mEmailDictionary != null) mEmailDictionary.close();
             mEmailDictionary = new EmailDictionary(context);
+            mLearnedEmails = null;
         }else if(!usePersonalizedDicts && mEmailDictionary != null) {
             mEmailDictionary.close();
             mEmailDictionary = null;
@@ -792,6 +817,12 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
     private void removeWord(final String dictName, final String word) {
         if(mEmailDictionary != null) {
             mEmailDictionary.removeUnigramEntryDynamically(word);
+            final List<String> emails = mLearnedEmails;
+            if (emails != null && emails.contains(word)) {
+                final ArrayList<String> rest = new ArrayList<>(emails);
+                rest.remove(word);
+                mLearnedEmails = rest;
+            }
         }
         for(DictionaryGroup dictionaryGroup : mDictionaryGroups) {
             final ExpandableBinaryDictionary dictionary = dictionaryGroup.getSubDict(dictName);
@@ -856,6 +887,18 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
                 dictionaryGroup.mWeightForGesturingInLocale = isRomanUrdu(dictionaryGroup.mLocale)
                         ? DictionaryGroup.WEIGHT_FOR_TYPING_IN_NOT_MOST_PROBABLE_LANGUAGE
                         : DictionaryGroup.WEIGHT_FOR_GESTURING_IN_NOT_MOST_PROBABLE_LANGUAGE;
+            }
+        }
+
+        // Harf: with the setting on, every other language is marked down a little, so that a close
+        // call goes to the language of the keyboard in use, which is the first group. Which
+        // language was typed last still counts for more.
+        final SettingsValues current = Settings.getInstance().getCurrent();
+        if(current != null && current.mHarfKeyboardLanguageWins) {
+            for(int i = 1; i < mDictionaryGroups.size(); i++) {
+                final DictionaryGroup group = mDictionaryGroups.get(i);
+                group.mWeightForTypingInLocale *= DictionaryGroup.WEIGHT_FOR_OTHER_KEYBOARD;
+                group.mWeightForGesturingInLocale *= DictionaryGroup.WEIGHT_FOR_OTHER_KEYBOARD;
             }
         }
     }
@@ -1037,6 +1080,7 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         if(mEmailDictionary != null) {
             mEmailDictionary.clear();
             mEmailDictionary.loadInitialContentsLocked();
+            mLearnedEmails = null;
             mEmailDictionary.asyncFlushBinaryDictionary();
         }
 

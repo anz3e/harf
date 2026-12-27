@@ -158,6 +158,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private boolean mCursorMoved = false;
     private boolean mProgressReported = false;
     private boolean mSpacebarLongPressed = false;
+    // Harf: space is held and the finger slides through the list of languages.
+    private boolean mIsPickingLanguage = false;
 
     // true if keyboard layout has been changed.
     private boolean mKeyboardLayoutHasBeenChanged;
@@ -778,6 +780,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             mStartTime = System.currentTimeMillis();
             mStartedOnFastLongPress = key.isFastLongPress();
             mSpacebarLongPressed = false;
+            mIsPickingLanguage = false;
 
             mIsSlidingCursor = key.getCode() == Constants.CODE_DELETE || key.getCode() == Constants.CODE_SPACE;
             mIsFlickingKey = !mIsSlidingCursor && key.getHasFlick();
@@ -987,6 +990,13 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
         final SettingsValues settingsValues = Settings.getInstance().getCurrent();
 
+        if (mIsPickingLanguage) {
+            sDrawingProxy.moveLanguagePicker(mStartY - y);
+            mLastX = x;
+            mLastY = y;
+            return;
+        }
+
         if (!sInGesture && mIsSlidingCursor && oldKey != null && oldKey.getCode() == Constants.CODE_SPACE) {
             boolean allowedBySettings = (mSpacebarLongPressed && settingsValues.mSpacebarHoldMode == Settings.SPACEBAR_MODE_CURSOR)
                         || (!mSpacebarLongPressed && settingsValues.mSpacebarSwipeMode != Settings.SPACEBAR_MODE_OFF);
@@ -1133,6 +1143,15 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     private void onUpEventInternal(final int x, final int y, final long eventTime) {
+        if (mIsPickingLanguage) {
+            mIsPickingLanguage = false;
+            sTimerProxy.cancelKeyTimersOf(this);
+            setReleasedKeyGraphics(mCurrentKey, true /* withAnimation */);
+            mCurrentKey = null;
+            sDrawingProxy.hideLanguagePicker(true);
+            sListener.onReleaseKey(Constants.CODE_SPACE, false /* withSliding */);
+            return;
+        }
         // Update the key if the layout has changed
         if(mKeyboardLayoutHasBeenChanged
                 && mCurrentKey != null
@@ -1267,6 +1286,20 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
                 return;
             }
 
+            // Harf: with swiping on space moving the cursor, holding it picks a language from a
+            // small list in one movement.
+            final SettingsValues values = Settings.getInstance().getCurrent();
+            if (code == Constants.CODE_SPACE
+                    && values.mSpacebarSwipeMode == Settings.SPACEBAR_MODE_CURSOR
+                    && values.mInputAttributes.mLocaleOverride == null
+                    && values.mInputAttributes.mLayoutOverride == null
+                    && sDrawingProxy.showLanguagePicker(key)) {
+                mIsPickingLanguage = true;
+                mStartY = mLastY;
+                stopGlideForPopup();
+                return;
+            }
+
             // Long pressing the space key invokes IME switcher dialog.
             if (sListener.onCustomRequest(Constants.CUSTOM_CODE_SHOW_INPUT_METHOD_PICKER)) {
                 cancelKeyTracking();
@@ -1318,6 +1351,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     private void onCancelEventInternal() {
+        if (mIsPickingLanguage) {
+            mIsPickingLanguage = false;
+            sDrawingProxy.hideLanguagePicker(false);
+        }
         sTimerProxy.cancelKeyTimersOf(this);
         setReleasedKeyGraphics(mCurrentKey, true /* withAnimation */);
         resetKeySelectionByDraggingFinger();

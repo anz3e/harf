@@ -268,6 +268,110 @@ class Run:
             raise Fail(f"no suggestion for {', '.join(missing)} (today is {today}): {labels}")
         return f"strip: {labels}"
 
+    def clock(self):
+        self.type_fresh("time ")
+        items = self.strip()
+        self.shot("time suggestion")
+        if not any(re.search(r"\d{1,2}:\d{2}", l) for l in self.labels(items)):
+            raise Fail(f"no clock time in the strip after 'time ': {self.labels(items)}")
+        return f"strip: {self.labels(items)}"
+
+    # Themes, emoji words and languages
+
+    def snowfall(self):
+        self.open_settings("themes")
+        node = self.scroll_to(r"^Snowfall Adaptive")
+        if not node:
+            raise Skip("Snowfall Adaptive is not on the theme screen")
+        self.shot("themes")
+        self.d.tap(*node.center)
+        self.d.wait(3)
+        try:
+            for mode, night in (("light", "no"), ("dark", "yes")):
+                self.d.shell(f"cmd uimode night {night}")
+                self.d.wait(2)
+                self.reset()
+                self.d.wait(2)
+                self.shot(f"snowfall {mode}")
+        finally:
+            self.d.shell("cmd uimode night no")
+            self.open_settings("themes")
+            back = self.scroll_to(r"^Harf Adaptive")
+            if back:
+                self.d.tap(*back.center)
+                self.d.wait(2)
+        return "screenshots taken in light and dark"
+
+    def emoji_table(self):
+        self.open_settings("harfEmojiWords")
+        labels = self.labels(self.app_nodes())
+        if not any(l.startswith("Emoji words") for l in labels):
+            raise Skip(f"the emoji words screen did not open: {labels[:10]}")
+        self.shot("emoji words")
+        return f"on screen: {labels[:16]}"
+
+    def space_languages(self):
+        """Adds Urdu, then holds the space bar and slides up."""
+        self.open_settings("addLanguage")
+        self.d.shell("input text urdu")
+        self.d.wait(3)
+        found = [n for n in self.app_nodes() if n.label.startswith("Urdu")]
+        if not found:
+            raise Skip("Urdu is not in the list of languages")
+        self.d.tap(*found[0].center)
+        self.d.wait(3)
+        nodes = sorted(self.app_nodes(), key=lambda n: n.bounds[1])
+        titles = [i for i, n in enumerate(nodes) if re.search("layout", n.label, re.I)]
+        if not titles or titles[-1] + 1 >= len(nodes):
+            raise Skip(f"no layout to pick: {self.labels(nodes)}")
+        self.shot("urdu layouts")
+        self.d.tap(*nodes[titles[-1] + 1].center)
+        self.d.wait(3)
+        self.shot("languages with urdu")
+
+        self.reset()
+        self.d.wait(2)
+        x, y = key_position(" ", self.kb.rect, self.kb.rows)
+        up = y - (self.kb.rows[3] - self.kb.rows[2])
+        self.d.pointer("DOWN", x, y)
+        try:
+            self.d.wait(1.2)
+            self.shot("space held")
+            self.d.pointer("MOVE", x, up)
+            self.d.wait(0.5)
+            self.shot("space held and slid up")
+        finally:
+            self.d.pointer("UP", x, up)
+        self.d.wait(1.5)
+        self.shot("after letting go of space")
+        text = self.field()
+        if text:
+            raise Fail(f"holding space typed {text!r}")
+        return "screenshots taken"
+
+    def language_off(self):
+        self.open_settings("languages")
+        card = [n for n in self.app_nodes() if re.search("Urdu|\u0627\u0631\u062f\u0648", n.label)]
+        if not card:
+            raise Skip("Urdu was not added")
+        self.d.tap(*card[0].center)
+        self.d.wait(2)
+        switch = self.scroll_to(r"^Use this language")
+        if not switch:
+            raise Fail(f"no switch to turn Urdu off: {self.labels(self.app_nodes())}")
+        self.d.tap(*switch.center)
+        self.d.wait(2)
+        self.shot("urdu turned off")
+        self.open_settings("languages")
+        self.shot("languages with urdu off")
+        labels = self.labels(self.app_nodes())
+        if "Off" not in labels and not any("Off" in l for l in labels):
+            raise Fail(f"Urdu does not read as off: {labels}")
+        self.reset()
+        self.d.wait(2)
+        self.shot("keyboard with urdu off")
+        return f"languages screen: {labels[:16]}"
+
     def emoji_words(self):
         """haha is followed through two taps, one result for each step."""
         first = {}
@@ -539,6 +643,11 @@ class Run:
             self.check("2+2= gives 4", self.maths)
             self.check("aaj offers today's date", lambda: self.date_word("aaj", [0]))
             self.check("kal offers tomorrow and yesterday", lambda: self.date_word("kal", [1, -1]))
+            self.check("aaj still offers the date after a space",
+                       lambda: self.date_word("aaj ", [0]))
+            self.check("parso offers two days ahead and back",
+                       lambda: self.date_word("parso", [2, -2]))
+            self.check("time offers the clock time", self.clock)
             self.emoji_words()
             self.check("Half typed thum offers 👍", lambda: self.emoji_early("thum", "👍"))
             self.check("face offers 🤦", lambda: self.emoji_early("face", "🤦"))
@@ -547,6 +656,10 @@ class Run:
             for name, paths, route in SCREENS:
                 self.check(f"Settings: {name}",
                            lambda n=name, p=paths, r=route: self.settings_screen(n, p, r))
+            self.check("New: Snowfall Adaptive theme", self.snowfall)
+            self.check("New: emoji words table", self.emoji_table)
+            self.check("New: hold space to change language", self.space_languages)
+            self.check("New: turn a language off", self.language_off)
             self.check("Number row on harf layout", self.number_row)
             for style in ("Samsung-style", "Gboard-style"):
                 self.check(f"Typing on {style}", lambda st=style: self.style_typing(st))

@@ -46,10 +46,20 @@ import org.futo.inputmethod.latin.settings.Settings
 import org.futo.inputmethod.latin.suggestions.SuggestionStripViewAccessor
 import org.futo.inputmethod.latin.uix.SettingsKey
 import org.futo.inputmethod.latin.uix.actions.throwIfDebug
+import org.futo.inputmethod.latin.uix.actions.IncognitoMode
 import org.futo.inputmethod.latin.uix.getSetting
 import org.futo.inputmethod.latin.uix.isDirectBootUnlocked
 import org.futo.inputmethod.latin.utils.AsyncResultHolder
 import org.futo.inputmethod.latin.utils.DateWords
+import org.futo.inputmethod.latin.utils.Emails
+import org.futo.inputmethod.latin.utils.ContactRanking
+import org.futo.inputmethod.latin.utils.LastWords
+import org.futo.inputmethod.latin.utils.QuickMath
+import org.futo.inputmethod.latin.utils.TimeWords
+import org.futo.inputmethod.latin.ContactNames
+import org.futo.inputmethod.latin.EmojiSuggester
+import org.futo.inputmethod.latin.uix.SHOW_EMOJI_SUGGESTIONS
+import android.text.format.DateFormat
 import org.futo.inputmethod.latin.xlm.LanguageModelFacilitator
 import org.futo.inputmethod.v2keyboard.KeyboardLayoutSetV2
 import java.util.concurrent.atomic.AtomicInteger
@@ -439,7 +449,7 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         }
 
         val words = unfilteredWords?.let { suggestionBlacklist.filterBlacklistedSuggestions(it) }
-            ?.let { addDates(it) }
+            ?.let { addExtras(it) }
             ?: SuggestedWords.getEmptyInstance()
 
 
@@ -514,8 +524,10 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         AccessibilityUtils.getInstance().setAutoCorrection(SuggestedWords.getEmptyInstance())
     }
 
-    private fun appendedSuggestion(text: String, kind: Int, index: Int = 0) = SuggestedWordInfo(
-        text, "", 0, kind, null,
+    private fun appendedSuggestion(
+        text: String, kind: Int, index: Int = 0, context: String = ""
+    ) = SuggestedWordInfo(
+        text, context, 0, kind, null,
         SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE,
         index, null
     )
@@ -534,25 +546,117 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         return true
     }
 
-    /** Adds dates after the suggestions for a day word, such as "aaj" or "tomorrow". */
-    private fun addDates(words: SuggestedWords): SuggestedWords {
-        if(words.isEmpty || words.isPrediction
-            || words.mInputStyle == SuggestedWords.INPUT_STYLE_UPDATE_BATCH
-            || words.mSuggestedWordInfoList.any { it.isKindOf(SuggestedWordInfo.KIND_DATE) }
-        ) return words
+    /** What was before the cursor when suggestions were asked for. */
+    private class StripContext(val composing: Boolean, val before: String)
 
-        val word = words.mTypedWordInfo?.mWord ?: return words
-        val dates = DateWords.matches(word, settings.current.mLocale.language)
-        if(dates.isEmpty()) return words
+    @Volatile
+    private var stripContext: StripContext? = null
+
+    private fun readStripContext() {
+        stripContext = if(settings.current.mInputAttributes.mIsPasswordField
+            || inputLogic.mConnection.hasSelection()
+        ) null else StripContext(
+            inputLogic.mWordComposer.isComposingWord,
+            inputLogic.mConnection.getTextBeforeCursor(QuickMath.LOOKBACK, 0)?.toString() ?: ""
+        )
+    }
+
+    /** The names last offered for a word, so that they are still there after the space. */
+    @Volatile
+    private var offeredNames: Pair<String, List<String>>? = null
+
+    /** Addresses typed before that start with what is being typed. */
+    private fun emailsFor(at: StripContext): List<SuggestedWordInfo> {
+        // Email boxes have their own suggestions for these.
+        if(settings.current.mInputAttributes.mIsEmailField || IncognitoMode.isEnabled()) return emptyList()
+        val token = Emails.tokenAtEnd(at.before)
+        if(token.length < Emails.MIN_START) return emptyList()
+        return Emails.startingWith(dictionaryFacilitator.learnedEmails, token).map {
+            appendedSuggestion(it, SuggestedWordInfo.KIND_EMAIL, 0, token)
+        }
+    }
+
+    /**
+     * Adds dates and times after the suggestions for words such as "aaj" or "in 3 hours". Once
+     * space is pressed, those stay, with the emojis, the names and the answer of the word just
+     * typed, next to the guesses for the next word.
+     */
+    private fun addExtras(words: SuggestedWords): SuggestedWords {
+        if(words.mInputStyle == SuggestedWords.INPUT_STYLE_UPDATE_BATCH
+            || words.mInputStyle == SuggestedWords.INPUT_STYLE_TAIL_BATCH) return words
+        val at = stripContext ?: return words
+        val list = words.mSuggestedWordInfoList
+        if(list.any { it.isKindOf(SuggestedWordInfo.KIND_DATE)
+                    || it.isKindOf(SuggestedWordInfo.KIND_TIME)
+                    || it.isKindOf(SuggestedWordInfo.KIND_MATH_RESULT) }) return words
+
+        val locale = settings.current.mLocale
+        val typed = if(at.composing) words.mTypedWordInfo?.mWord ?: return words else null
+        val last = LastWords.of(at.before)
+        val word = typed ?: last?.last
+        val extras = mutableListOf<SuggestedWordInfo>()
+        if(word != null) {
+            val previous = last?.takeIf { it.last == word }?.previous
+            DateWords.matches(word, locale.language, previous = previous).forEach {
+                extras.add(appendedSuggestion(
+                    it.text, SuggestedWordInfo.KIND_DATE, it.dayOffset, it.appended))
+            }
+        }
+        if(extras.isEmpty()) {
+            TimeWords.match(at.before, locale.language, DateFormat.is24HourFormat(context))?.let {
+                extras.add(appendedSuggestion(
+                    it.text, SuggestedWordInfo.KIND_TIME, if(it.isNow) 0 else 1, it.appended))
+            }
+        }
+        val dated = extras.isNotEmpty()
+
+        val names = mutableListOf<SuggestedWordInfo>()
+        if(typed != null) {
+            val offered = list.filter {
+                ContactNames.isName(it) && ContactRanking.isCompletion(typed, it.mWord)
+            }.map { it.mWord }
+            offeredNames = if(offered.isEmpty()) null else typed to offered.take(2)
+        } else if(word != null) {
+            if(at.before.endsWith("= ")) {
+                inputLogic.getQuickMathResult(settings.current)?.let {
+                    extras.add(appendedSuggestion(it, SuggestedWordInfo.KIND_MATH_RESULT))
+                }
+            }
+            offeredNames?.takeIf { it.first == word && ContactNames.isUsableInCurrentField() }
+                ?.second?.forEach { name ->
+                    names.add(appendedSuggestion(
+                        name, SuggestedWordInfo.KIND_PREVIOUS_WORD_NAME, 0, word))
+                }
+            if(context.getSetting(SHOW_EMOJI_SUGGESTIONS)
+                && list.none { it.isKindOf(SuggestedWordInfo.KIND_EMOJI_SUGGESTION) }) {
+                EmojiSuggester.suggest(locale, word).forEach {
+                    extras.add(appendedSuggestion(it, SuggestedWordInfo.KIND_EMOJI_SUGGESTION))
+                }
+            }
+        } else if(at.before.endsWith("= ")) {
+            inputLogic.getQuickMathResult(settings.current)?.let {
+                extras.add(appendedSuggestion(it, SuggestedWordInfo.KIND_MATH_RESULT))
+            }
+        }
+        val emails = emailsFor(at)
+        if(extras.isEmpty() && names.isEmpty() && emails.isEmpty()) return words
+
+        val all = ArrayList(names + list.filterNot { info -> names.any { it.mWord == info.mWord } } + extras)
+        // After the typed word and any autocorrection, so that space still does what it did.
+        val after = when {
+            words.mTypedWordInfo == null -> 0
+            words.mWillAutoCorrect && !dated -> 2
+            else -> 1
+        }
+        all.addAll(after.coerceAtMost(all.size), emails)
 
         return SuggestedWords(
-            ArrayList(words.mSuggestedWordInfoList + dates.map {
-                appendedSuggestion(it.text, SuggestedWordInfo.KIND_DATE, it.dayOffset)
-            }),
+            all,
             words.mRawSuggestions,
             words.mTypedWordInfo,
             words.mTypedWordValid,
-            false, // a day word is what was meant, don't correct it into another
+            // A day or time word is what was meant, don't correct it into another.
+            words.mWillAutoCorrect && !dated,
             words.mIsObsoleteSuggestions,
             words.mInputStyle,
             words.mSequenceNumber,
@@ -650,11 +754,13 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
                 return
             }
 
-            if (showQuickMathResult()) return
+            readStripContext()
+            // After a space the answer stays, next to the guesses for the next word.
+            if (stripContext?.before?.endsWith(" ") != true && showQuickMathResult()) return
 
             if (!inputLogic.mWordComposer.isComposingWord && !settings.current.mBigramPredictionEnabled) {
                 discardPendingSuggestions()
-                setNeutralSuggestionStrip()
+                showSuggestionStrip(addExtras(SuggestedWords.getEmptyInstance()))
                 return
             }
         }

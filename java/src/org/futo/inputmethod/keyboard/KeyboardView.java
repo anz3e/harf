@@ -376,6 +376,13 @@ public class KeyboardView extends View {
             }
         }
 
+        // Harf: themes with tight rows draw keys taller than their slot. With little room below the
+        // keyboard, that would cut off the bottom row.
+        final int room = getHeight();
+        if (room > 0 && keyDrawY + keyHeight > room) {
+            keyHeight = room - keyDrawY;
+        }
+
         return new Rect(
             Math.round(keyDrawX),
             Math.round(keyDrawY),

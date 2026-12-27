@@ -76,4 +76,16 @@ public interface DrawingProxy {
      * Dismiss a gesture floating preview text without delay.
      */
     public void dismissGestureFloatingPreviewTextWithoutDelay();
+
+    /**
+     * Harf: shows the small list of languages above the space bar while it is held.
+     * @return false if there is no other language to pick.
+     */
+    public boolean showLanguagePicker(@Nonnull Key spaceKey);
+
+    /** Harf: the finger is {@code up} pixels above where the list appeared. */
+    public void moveLanguagePicker(int up);
+
+    /** Harf: takes the list away, switching to the highlighted language when {@code pick}. */
+    public void hideLanguagePicker(boolean pick);
 }

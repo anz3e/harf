@@ -4,6 +4,28 @@ All notable changes to Harf Keyboard are documented here.
 
 ## [Unreleased]
 
+## [0.37-urdu6] - 2026-12-27
+
+### Added
+- **More dates:** parso, the weekdays (in English and Urdu), agla and pichla, hafta after those, tmrw and yday.
+- **Time:** "time", "in 3 hours" or "30 min baad" offers the clock time.
+- **Email addresses** typed in any text box are learned on the phone and offered once you start typing one. Never in password or incognito fields.
+- **ﷺ** on long-press of s.
+- **Language popup on the space bar:** when swiping the space bar moves the cursor, hold it, slide up or down and let go.
+- **Turn a language off** without removing it, on its page under Languages.
+- **Current keyboard wins close calls**, a switch under Languages for mixed typing. Off unless you turn it on.
+- **Snowfall Adaptive theme:** Snowfall by day, true black by night.
+
+### Changed
+- Date, time, emoji, contact and maths suggestions stay after the space, until the next word.
+- Dates read like "Sun, 27 Dec", and tapping one adds it after your word.
+- **Harf Adaptive light** has a white background and light grey keys.
+- **Emoji words** is one table: the word on the left, its emojis on the right.
+- Urdu voice typing should use more full stops, question marks and some commas.
+
+### Fixed
+- The bottom row of keys is no longer cut off when there is little space under the keyboard.
+
 ## [0.37-urdu5] - 2026-12-26
 
 ### Fixed

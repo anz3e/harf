@@ -122,6 +122,9 @@ class FakePhone(Device):
         labels = self.sticky or {
             "haha": ["haha", "😆", "🤣"], "thum": ["👍"], "face": ["🤦"], "2+2=": ["= 4"],
             "aaj": ["Saturday, 26 December"],
+            "aaj ": ["Sat, 26 Dec"],
+            "parso": ["Mon, 28 Dec", "Thu, 24 Dec"],
+            "time ": ["5:04 PM"],
             "kal": ["Sunday, 27 December", "Friday, 25 December"],
         }.get(word, [])
         size = W // max(1, len(labels))
@@ -163,9 +166,9 @@ class WholeRun(unittest.TestCase):
 
     def test_good_phone_passes_everything(self):
         r, statuses, log = self.go(FakePhone())
-        # The pretend phone has no keyboard style or number row settings.
+        # The pretend phone has no keyboard style, number row, theme or language settings.
         extra = {n: statuses.pop(n) for n in list(statuses)
-                 if n.startswith(("Number row", "Typing on "))}
+                 if n.startswith(("Number row", "Typing on ", "New: "))}
         self.assertEqual({"skipped"}, set(extra.values()), log)
         self.assertEqual({"pass"}, set(statuses.values()), log)
         self.assertFalse(r.failed())
