@@ -78,9 +78,49 @@ static std::string codePointToUtf8(int cp) {
     return out;
 }
 
+// The plain letter under an accented Roman Urdu one (ŕ ṭ ḍ ń, either case), or 0.
+static int romanAccentBase(int cp) {
+    switch (cp) {
+        case 0x0154: case 0x0155: return 'r';
+        case 0x1E6C: case 0x1E6D: return 't';
+        case 0x1E0C: case 0x1E0D: return 'd';
+        case 0x0143: case 0x0144: return 'n';
+        default: return 0;
+    }
+}
+
+// The word with ŕ ṭ ḍ ń written as plain r t d n.
+static std::string withoutRomanAccents(const std::string &word) {
+    static const std::pair<const char *, char> accents[] = {
+        { "\xC5\x95", 'r' }, { "\xC5\x94", 'R' }, { "\xC5\x84", 'n' }, { "\xC5\x83", 'N' },
+        { "\xE1\xB9\xAD", 't' }, { "\xE1\xB9\xAC", 'T' },
+        { "\xE1\xB8\x8D", 'd' }, { "\xE1\xB8\x8C", 'D' }
+    };
+    std::string result;
+    for(size_t i = 0; i < word.size(); ) {
+        bool found = false;
+        for(const auto &accent : accents) {
+            size_t length = strlen(accent.first);
+            if(word.compare(i, length, accent.first) == 0) {
+                result += accent.second;
+                i += length;
+                found = true;
+                break;
+            }
+        }
+        if(!found) result += word[i++];
+    }
+    return result;
+}
+
 // Long-press forms on the Urdu layout share the base key's token (same folding as training).
 static int foldUrduCodePoint(int cp) {
     switch (cp) {
+        // The model has one token for each accented Roman letter, in lower case
+        case 0x0154: return 0x0155;
+        case 0x1E6C: return 0x1E6D;
+        case 0x1E0C: return 0x1E0D;
+        case 0x0143: return 0x0144;
         case 0x0622: case 0x0623: case 0x0625: return 0x0627; // آ أ إ -> ا
         case 0x0624: return 0x0648;                            // ؤ -> و
         case 0x06C2: case 0x06C3: case 0x0629: return 0x06C1; // ۂ ۃ ة -> ہ
@@ -1186,6 +1226,25 @@ namespace latinime {
         int numSkippedDueToNoCoordinate = 0;
         for(size_t i=0; i<inputSize; i++) {
             int wc = partialCodePoints[i];
+            // An accented letter was long pressed for, so it is that letter and no neighbour. A
+            // model without a token for it gets the plain one.
+            const int accentBase = romanAccentBase(wc);
+            if (accentBase != 0) {
+                int token = state->CharToToken(wc);
+                if (token < 0) token = state->CharToToken(accentBase);
+                if (token >= 0) {
+                    TokenMix results {};
+                    results.x = -1.0f;
+                    results.y = -1.0f;
+                    for(int j=0; j<NUM_TOKEN_MIX; j++) {
+                        results.mixes[j].weight = 0.0f;
+                        results.mixes[j].token = token;
+                    }
+                    results.mixes[0].weight = 1.0f;
+                    mixes.push_back(results);
+                }
+                continue;
+            }
             if (state->CharToToken(wc) < 0 && !(wc >= '0' && wc <= '9')) {
                 //AKLOGI("%d | Char %c skipped due to not within range", i, wc);
                 continue;
@@ -1343,8 +1402,12 @@ namespace latinime {
                 }
             }
             if(hasExactMatch){
+                // Typed plain, the same word with ŕ ṭ ḍ ń is not a different one
+                const bool typedPlain = withoutRomanAccents(partialWordString) == partialWordString;
                 for(auto &result : results) {
-                    if(!isExactMatch(result.second, partialWordString)) {
+                    if(!isExactMatch(result.second, partialWordString)
+                        && !(typedPlain
+                             && isExactMatch(withoutRomanAccents(result.second), partialWordString))) {
                         result.first -= 1.0f;
                     }
                 }

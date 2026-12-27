@@ -67,7 +67,14 @@ class CharUtils {
         if (c < BASE_CHARS_SIZE) {
             return static_cast<int>(BASE_CHARS[c]);
         }
-        return c;
+        // Harf: the accented Roman Urdu letters past the table, typed on the plain t and d
+        switch (c) {
+            case 0x1E0C: return 'D';
+            case 0x1E0D: return 'd';
+            case 0x1E6C: return 'T';
+            case 0x1E6D: return 't';
+            default: return c;
+        }
     }
 
     static AK_FORCE_INLINE int getSpaceCount(const int *const codePointBuffer, const int length) {

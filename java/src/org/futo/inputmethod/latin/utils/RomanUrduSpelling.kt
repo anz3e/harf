@@ -60,7 +60,8 @@ class RomanUrduSpelling(
     }
 
     companion object {
-        private val WORD = Regex("[A-Za-z]+(?:'[A-Za-z]+)?")
+        private val WORD =
+            Regex("[${RomanAccents.LETTERS}]+(?:'[${RomanAccents.LETTERS}]+)?")
 
         /** Probability steps (a log scale up to 250) a spelling must lead by to replace theirs. */
         private const val LARGE_MARGIN = 60
@@ -84,16 +85,17 @@ class RomanUrduSpelling(
         ).flatMap { (a, b) -> listOf(a to b, b to a) }.toSet()
 
         private fun differentWords(spoken: String, own: String) =
-            (spoken to own.lowercase()) in DIFFERENT_WORDS
+            (RomanAccents.remove(spoken) to RomanAccents.remove(own.lowercase())) in DIFFERENT_WORDS
 
         private fun onlyVowelLengthApart(a: String, b: String): Boolean {
-            fun short(w: String) = w.replace("aa", "a").replace("ee", "i").replace("oo", "u")
+            fun short(w: String) =
+                RomanAccents.remove(w).replace("aa", "a").replace("ee", "i").replace("oo", "u")
             return a != b && short(a) == short(b)
         }
 
         /** Spellings with the same key are the same word: yaar/yar, theek/thik, hoon/hun. */
         internal fun spellingKey(word: String): String =
-            squeeze(word.replace("'", "").replace("ee", "i").replace("oo", "u"))
+            squeeze(RomanAccents.remove(word).replace("'", "").replace("ee", "i").replace("oo", "u"))
 
         /**
          * A looser key for words the user never writes that way: aspiration and short "a" are

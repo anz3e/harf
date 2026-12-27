@@ -116,7 +116,8 @@ object TimeWords {
     ): Match? {
         if (language !in LANGUAGES) return null
         // Only the end matters, and a long text needn't be searched
-        val text = plainDigits(textBeforeCursor.takeLast(80).toString().removeSuffix(" "))
+        val text = RomanAccents.remove(
+            plainDigits(textBeforeCursor.takeLast(80).toString().removeSuffix(" ")))
         if (text.isEmpty() || text.last().isWhitespace()) return null
         if (NOW.containsMatchIn(text)) {
             val time = clock(now, is24Hour)

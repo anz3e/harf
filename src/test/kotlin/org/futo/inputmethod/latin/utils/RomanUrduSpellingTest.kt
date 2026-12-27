@@ -38,6 +38,12 @@ class RomanUrduSpellingTest {
     }
 
     @Test
+    fun accentedLettersStayInTheirWords() {
+        assertEquals("gaŕi baŕi", spelling("gaŕi" to 200, "baŕi" to 150).apply("gari baŕi"))
+        assertEquals("kaam", spelling("kam" to 200).apply("kaam"))
+    }
+
+    @Test
     fun keepsCapitalsAndPunctuation() {
         assertEquals("Yaar, kidhr?", mine.apply("Yar, kidhar?"))
     }

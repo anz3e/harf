@@ -61,6 +61,7 @@ class TimeWordsTest {
         assertEquals("2:34 PM", text("aadha ghanta baad"))
         assertEquals("2:34 PM", text("adha ghanta baad"))
         assertEquals("3:34 PM", text("derh ghanty baad"))
+        assertEquals("3:34 PM", text("deŕh ghanty baad"))
         assertEquals("2:49 PM", text("paun ghanta baad"))
         assertEquals("3:34 PM", text("1.5 ghanty baad"))
         assertEquals("3:04 PM", text("in an hour"))

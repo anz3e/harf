@@ -62,7 +62,7 @@ object DateWords {
         "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر")
 
     // Arabic keyboards type the same letters with their own code points.
-    private fun plain(word: String) = word.replace("\u0627\u0653", "\u0622")
+    private fun plain(word: String) = RomanAccents.remove(word).replace("\u0627\u0653", "\u0622")
         .replace('\u0643', '\u06A9').lowercase(Locale.ROOT)
 
     /**
