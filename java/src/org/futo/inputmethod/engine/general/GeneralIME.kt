@@ -596,16 +596,23 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         val word = typed ?: last?.last
         val extras = mutableListOf<SuggestedWordInfo>()
         if(word != null) {
-            val previous = last?.takeIf { it.last == word }?.previous
-            DateWords.matches(word, locale.language, previous = previous).forEach {
+            val spot = last?.takeIf { it.last == word }
+            DateWords.matches(
+                word, locale.language, previous = spot?.previous, earlier = spot?.earlier
+            ).forEach {
                 extras.add(appendedSuggestion(
                     it.text, SuggestedWordInfo.KIND_DATE, it.dayOffset, it.appended))
             }
         }
         if(extras.isEmpty()) {
             TimeWords.match(at.before, locale.language, DateFormat.is24HourFormat(context))?.let {
-                extras.add(appendedSuggestion(
-                    it.text, SuggestedWordInfo.KIND_TIME, if(it.isNow) 0 else 1, it.appended))
+                val days = it.dayOffset
+                extras.add(if(days != null) {
+                    appendedSuggestion(it.text, SuggestedWordInfo.KIND_DATE, days, it.appended)
+                } else {
+                    appendedSuggestion(
+                        it.text, SuggestedWordInfo.KIND_TIME, if(it.isNow) 0 else 1, it.appended)
+                })
             }
         }
         val dated = extras.isNotEmpty()

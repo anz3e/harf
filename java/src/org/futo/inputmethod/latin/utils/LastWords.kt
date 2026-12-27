@@ -5,7 +5,7 @@ package org.futo.inputmethod.latin.utils
  * This is what the strip still knows once space has been pressed.
  */
 object LastWords {
-    data class Words(val last: String, val previous: String?)
+    data class Words(val last: String, val previous: String?, val earlier: String? = null)
 
     private fun isWordChar(c: Char) = c.isLetterOrDigit() || c == '\'' || c == '’'
             || Character.getType(c) == Character.NON_SPACING_MARK.toInt()
@@ -16,7 +16,15 @@ object LastWords {
         val last = text.takeLastWhile(::isWordChar)
         if (last.isEmpty()) return null
         val rest = text.dropLast(last.length)
-        val previous = if (rest.endsWith(' ')) rest.trimEnd(' ').takeLastWhile(::isWordChar) else ""
-        return Words(last, previous.ifEmpty { null })
+        val previous = wordBefore(rest)
+        val earlier = previous?.let { wordBefore(rest.trimEnd(' ').dropLast(it.length)) }
+        return Words(last, previous, earlier)
+    }
+
+    private fun wordBefore(text: String): String? =
+        if (text.endsWith(' ')) {
+            text.trimEnd(' ').takeLastWhile(::isWordChar).ifEmpty { null }
+        } else {
+            null
     }
 }

@@ -6,7 +6,8 @@ import java.util.Locale
 /**
  * Dates for day words. "aaj" gives today's, "kal" means both tomorrow and yesterday so it gives
  * both, "parso" the day after and the day before. A weekday gives the next and the last one;
- * "agle"/"next" or "pichle"/"last" before it picks one of them.
+ * "agle"/"next" or "pichle"/"last" before it picks one of them. A part of the day after one of
+ * these ("kal subah", "aaj raat") keeps its dates, and "day after tomorrow" is two days ahead.
  *
  * Kept free of Android so it can be unit tested.
  */
@@ -19,26 +20,32 @@ object DateWords {
     }
 
     private val TODAY = setOf("today", "aaj", "aj", "آج")
-    private val TOMORROW = setOf("tomorrow", "tmrw")
+    private val TOMORROW = setOf("tomorrow", "tmrw", "tmr")
     private val YESTERDAY = setOf("yesterday", "yday")
     private val TOMORROW_OR_YESTERDAY = setOf("kal", "kl", "کل")
-    private val TWO_DAYS = setOf("parso", "parsu", "parson", "پرسوں")
+    private val TWO_DAYS = setOf("parso", "parsu", "parson", "parsoon", "parsun", "پرسوں")
+
+    // Only count after a day word: some are English words of their own.
+    private val PARTS_OF_DAY = setOf(
+        "subah", "subha", "suba", "subh", "dopahar", "dopaher", "dopehar", "dopeher", "dophar",
+        "dupehar", "shaam", "sham", "raat", "rat", "صبح", "دوپہر", "شام", "رات")
 
     private val WEEKDAY_NAMES: Map<String, Int> = buildMap {
         fun day(day: Int, vararg names: String) = names.forEach { put(it, day) }
         day(Calendar.MONDAY, "monday", "peer", "pir", "پیر")
         day(Calendar.TUESDAY, "tuesday", "mangal", "منگل")
         day(Calendar.WEDNESDAY, "wednesday", "budh", "بدھ")
-        day(Calendar.THURSDAY, "thursday", "jumeraat", "jumerat", "jumeraaat", "جمعرات")
-        day(Calendar.FRIDAY, "friday", "jumma", "juma", "jummah", "jumah", "جمعہ", "جمعے")
+        day(Calendar.THURSDAY, "thursday", "jumeraat", "jumerat", "jumeraaat", "jummerat", "جمعرات")
+        day(Calendar.FRIDAY, "friday", "jumma", "juma", "jummah", "jumah", "jummy", "jumay", "جمعہ", "جمعے")
         day(Calendar.SATURDAY, "saturday")
-        day(Calendar.SUNDAY, "sunday", "itwar", "itvar", "aitwar", "اتوار")
+        day(Calendar.SUNDAY, "sunday", "itwar", "itwaar", "itvar", "aitwar", "اتوار")
     }
 
     // On its own "hafta" usually means a week, so it only counts as Saturday after next or last.
-    private val SATURDAY_AFTER_NEXT_OR_LAST = setOf("hafta", "haftay", "ہفتہ", "ہفتے")
+    private val SATURDAY_AFTER_NEXT_OR_LAST =
+        setOf("hafta", "haftay", "hafty", "hafte", "haftey", "ہفتہ", "ہفتے")
 
-    private val NEXT = setOf("next", "agla", "agle", "agli", "agly", "aglay", "اگلا", "اگلے", "اگلی")
+    private val NEXT = setOf("next", "agla", "agle", "agli", "agly", "aglay", "agley", "اگلا", "اگلے", "اگلی")
     private val LAST = setOf(
         "last", "pichla", "pichle", "pichli", "pichly", "pichlay", "پچھلا", "پچھلے", "پچھلی")
 
@@ -60,17 +67,28 @@ object DateWords {
 
     /**
      * Dates for [word] typed on a [language] keyboard, by the clock in [now]. [previous] is the
-     * word before it, if any. The next day comes before the last one.
+     * word before it, if any, and [earlier] the one before that. The next day comes before the
+     * last one.
      */
     fun matches(
         word: String,
         language: String,
         now: Calendar = Calendar.getInstance(),
         previous: String? = null,
+        earlier: String? = null,
     ): List<Match> {
         if (language !in LANGUAGES) return emptyList()
         val key = plain(word)
         val before = previous?.let(::plain)
+        if (key in PARTS_OF_DAY) {
+            if (previous == null || before!! in PARTS_OF_DAY) return emptyList()
+            return matches(previous, language, now, earlier)
+        }
+        if (earlier != null && plain(earlier) == "day") {
+            val urdu = false
+            if (before == "after" && key in TOMORROW) return listOf(Match(2, format(now, 2, urdu)))
+            if (before == "before" && key in YESTERDAY) return listOf(Match(-2, format(now, -2, urdu)))
+        }
         val next = before in NEXT
         val last = before in LAST
         fun either(ahead: Int, back: Int) = when {

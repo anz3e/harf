@@ -64,6 +64,26 @@ class DateWordsTest {
     }
 
     @Test
+    fun moreSpellingsAndPhrases() {
+        assertEquals(listOf(1), offsets("tmr"))
+        for (word in listOf("parsoon", "parsun")) assertEquals(listOf(2, -2), offsets(word))
+        assertEquals(listOf(1, -6), offsets("itwaar"))
+        assertEquals(listOf(5, -2), offsets("jummerat"))
+        for (word in listOf("jummy", "jumay")) assertEquals(listOf(6, -1), offsets(word))
+        assertEquals(listOf(7), offsets("hafty", "agly"))
+        fun phrase(word: String, previous: String?, earlier: String?) = DateWords.matches(
+            word, "en", on(2026, 12, 26), previous, earlier).map { it.dayOffset }
+        assertEquals(listOf(2), phrase("tomorrow", "after", "day"))
+        assertEquals(listOf(-2), phrase("yesterday", "before", "day"))
+        assertEquals(listOf(1), phrase("tomorrow", "after", null))
+        assertEquals(listOf(1, -1), phrase("subah", "kal", null))
+        assertEquals(listOf(0), phrase("raat", "aaj", null))
+        assertEquals(listOf(6), phrase("sham", "juma", "agle"))
+        assertTrue(phrase("sham", null, null).isEmpty())
+        assertTrue(phrase("rat", "a", null).isEmpty())
+    }
+
+    @Test
     fun tapAddsDayAndMonth() {
         assertEquals("(27 Dec)", DateWords.matches("tmrw", "en", on(2026, 12, 26))[0].appended)
         assertEquals("(27 دسمبر)", DateWords.matches("کل", "ur", on(2026, 12, 26))[0].appended)
@@ -85,7 +105,7 @@ class DateWordsTest {
 
     @Test
     fun lastWords() {
-        assertEquals(LastWords.Words("jumma", "agle"), LastWords.of("see you agle jumma "))
+        assertEquals(LastWords.Words("jumma", "agle", "you"), LastWords.of("see you agle jumma "))
         assertEquals(LastWords.Words("کل", null), LastWords.of("کل"))
         assertEquals(LastWords.Words("kal", null), LastWords.of("ok, kal"))
         assertNull(LastWords.of("kal  "))
