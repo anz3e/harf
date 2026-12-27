@@ -258,13 +258,24 @@ public class SuggestedWords {
         for(int i=0; i<mSuggestedWordInfoList.size(); i++) {
             SuggestedWordInfo info = mSuggestedWordInfoList.get(i);
             if(info.mWord.equals(word)) continue;
+            // Harf: a time or an answer would be out of date by now, and a name or an address
+            // replaces text that may not be there any more
+            if(info.isKindOf(SuggestedWordInfo.KIND_TIME)
+                    || info.isKindOf(SuggestedWordInfo.KIND_MATH_RESULT)
+                    || info.isKindOf(SuggestedWordInfo.KIND_PREVIOUS_WORD_NAME)
+                    || info.isKindOf(SuggestedWordInfo.KIND_EMAIL)) continue;
+            // A date or an emoji must stay one, or picking it replaces the word
+            final boolean keepsKind = info.isKindOf(SuggestedWordInfo.KIND_DATE)
+                    || info.isKindOf(SuggestedWordInfo.KIND_EMOJI_SUGGESTION);
 
             SuggestedWordInfo copy = new SuggestedWordInfo(
-                    info.mWord, "",
-                    info.mScore, SuggestedWordInfo.KIND_CORRECTION,
+                    info.mWord, keepsKind ? info.mPrevWordsContext : "",
+                    info.mScore,
+                    keepsKind ? info.mKindAndFlags : SuggestedWordInfo.KIND_CORRECTION,
                     info.mSourceDict,
                     info.mIndexOfTouchPointOfSecondWord,
-                    info.mAutoCommitFirstWordConfidence
+                    info.mAutoCommitFirstWordConfidence,
+                    keepsKind ? info.mCandidateIndex : 0, null
             );
             copy.mOriginatesFromTransformerLM = info.mOriginatesFromTransformerLM;
             copy.mOriginatesFromSwipeModel = info.mOriginatesFromSwipeModel;

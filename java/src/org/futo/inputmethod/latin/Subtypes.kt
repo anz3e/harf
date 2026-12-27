@@ -159,7 +159,10 @@ object Subtypes {
         // Script first, so that Urdu ("ur") isn't given the layouts of Roman Urdu ("ur_Latn")
         val perfectMatch = supportedLocales.keys.find { it.language == locale.language && it.country == locale.country && it.script == locale.script }
             ?: supportedLocales.keys.find { it.language == locale.language && it.country == locale.country }
-        val languageMatch = supportedLocales.keys.find { it.language == locale.language }
+        // A phone set to Urdu (Pakistan) wants "ur", not the first Urdu listed, "ur_Latn"
+        val script = if (locale.language == "ur" && locale.script == "Arab") "" else locale.script
+        val languageMatch = supportedLocales.keys.find { it.language == locale.language && it.script == script }
+            ?: supportedLocales.keys.find { it.language == locale.language }
 
         val match = perfectMatch ?: languageMatch
 

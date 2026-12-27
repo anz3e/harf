@@ -557,7 +557,9 @@ fun generateSkinToneVariantOf(emoji: String, modifier: String, emojiMap: Map<Str
 
     val humanEmojis = emoji.split("\u200D")
     val variant = humanEmojis.joinToString("\u200D") { part ->
-        if (emojiMap[part]?.category == "People & Body") {
+        // Harf: not every person or hand has tones, and one that hasn't shows a colour square
+        val item = emojiMap[part]
+        if (item?.category == "People & Body" && item.skinTones) {
             part.stripVariationSelector16() + modifier
         } else {
             part

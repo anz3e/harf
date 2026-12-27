@@ -241,6 +241,7 @@ public final class InputLogic {
      * @param settingsValues the current settings values
      */
     public void startInput(final String combiningSpec, final SettingsValues settingsValues) {
+        endCursorDrag();
         mEnteredText = null;
         mIsPickingEmojis = false;
         mWordBeingCorrectedByCursor = null;
@@ -1522,7 +1523,8 @@ public final class InputLogic {
 
             boolean codeShouldBeFollowedBySpace = false;
             if(settingsValues.isUsuallyFollowedBySpace(codePoint)) {
-                if(settingsValues.isOptionallyPrecededBySpace(codePoint)) {
+                if(settingsValues.isOptionallyPrecededBySpace(codePoint)
+                        || isEmoticonStarter(codePoint)) {
                     // If it's optionally preceded by space, only auto-insert space if there is no space before cursor
                     // i.e. typing "hello :" will not auto insert space
                     // but typing "hello: " will auto insert space
@@ -2051,6 +2053,11 @@ public final class InputLogic {
             ) && inputTransaction.mSpaceState == SpaceState.ANTIPHANTOM;
         }
 
+        // Harf: a space already there stays, so that "hello :)" isn't turned into "hello:) "
+        if(isEmoticonStarter(codePoint)) {
+            characterFitForSwapping = false;
+        }
+
         // Don't swap space for : or ; ever, see #1436
         if(characterFitForSwapping
                 && inputTransaction.mSettingsValues.isOptionallyPrecededBySpace(codePoint)) {
@@ -2058,6 +2065,10 @@ public final class InputLogic {
         }
 
         return settingsPermitSwapping && textFieldFitForSwapping && characterFitForSwapping;
+    }
+
+    private static boolean isEmoticonStarter(final int codePoint) {
+        return codePoint == ':' || codePoint == ';';
     }
 
     public void startDoubleSpacePeriodCountdown(final InputTransaction inputTransaction) {
@@ -3204,6 +3215,28 @@ public final class InputLogic {
      * characters (spaces, punctuation, digits) so resting after a space in Urdu stays RTL.
      */
     private boolean isCursorContextRtl() {
+        // Harf: decided once for a whole drag, so that the cursor doesn't bounce where Urdu meets
+        // English
+        if (mCursorDragging) {
+            if (mDragRtl == null) mDragRtl = findCursorContextRtl();
+            return mDragRtl;
+        }
+        return findCursorContextRtl();
+    }
+
+    private boolean mCursorDragging = false;
+    @Nullable private Boolean mDragRtl = null;
+
+    public void startCursorDrag() {
+        mCursorDragging = true;
+    }
+
+    public void endCursorDrag() {
+        mCursorDragging = false;
+        mDragRtl = null;
+    }
+
+    private boolean findCursorContextRtl() {
         final Boolean before = detectStrongDirectionality(
                 mConnection.getTextBeforeCursor(CURSOR_DIRECTION_LOOKAROUND, 0),
                 true /* scanBackward */);

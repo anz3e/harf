@@ -64,6 +64,7 @@ class ScreenshotHelper(
 ) {
     companion object {
         private val TAG = "ScreenshotHelper"
+        private const val MAX_TRIES = 3
 
         val permission =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
@@ -104,6 +105,9 @@ class ScreenshotHelper(
     private val contentResolver = context.contentResolver
     private val scanMutex = Mutex()
     private var lastSeenId: Long = -1L
+    // Harf: a screenshot that keeps failing is passed over, so that it can't hold back later ones
+    private var failedId: Long = -1L
+    private var failures = 0
     private var baselineInitialized = false
     private var observer: ContentObserver? = null
 
@@ -297,7 +301,13 @@ class ScreenshotHelper(
                         val saved = listener.onScreenshotAdded(mime, itemUri, timestampMs)
                         if (saved) {
                             lastSeenId = id
+                        } else if (failedId == id && ++failures >= MAX_TRIES) {
+                            lastSeenId = id
                         } else {
+                            if (failedId != id) {
+                                failedId = id
+                                failures = 1
+                            }
                             needsRetry = true
                             break
                         }

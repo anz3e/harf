@@ -299,12 +299,17 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         if (domain.startsWith(".") || domain.endsWith(".")) return;
 
         if(mEmailDictionary != null) {
-            final ArrayList<String> emails = new ArrayList<>(getLearnedEmails());
-            emails.remove(email);
-            emails.add(0, email);
+            getLearnedEmails();
+            final List<String> known = mLearnedEmails;
             mEmailDictionary.addEntryNow(NgramContext.BEGINNING_OF_SENTENCE, 32, email);
             mEmailDictionary.addEntryNow(NgramContext.EMAIL_DOMAIN, 32, domain);
-            mLearnedEmails = emails;
+            // Only when the saved ones have been read, or the rest would be forgotten
+            if (known != null) {
+                final ArrayList<String> emails = new ArrayList<>(known);
+                emails.remove(email);
+                emails.add(0, email);
+                mLearnedEmails = emails;
+            }
         }
     }
 
@@ -314,7 +319,8 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         if (dictionary == null) return Collections.emptyList();
         final List<String> known = mLearnedEmails;
         if (known != null) return known;
-        final WordProperty[] words = dictionary.getWordPropertiesForSyncing();
+        final WordProperty[] words = dictionary.getWordPropertiesOrNull();
+        // Still loading: ask again the next time rather than remembering that there are none
         if (words == null) return Collections.emptyList();
         final ArrayList<String> emails = new ArrayList<>();
         for (final WordProperty word : words) {

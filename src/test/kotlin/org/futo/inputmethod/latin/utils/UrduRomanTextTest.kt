@@ -53,10 +53,22 @@ class UrduRomanTextTest {
     }
 
     @Test
+    fun aPieceTheModelCannotDoIsTriedInHalves() {
+        val words = List(8) { "ہاں" }.joinToString(" ")
+        val result = runBlocking {
+            UrduRomanText.convert(words) { piece ->
+                piece.split(" ").takeIf { it.size <= 4 }?.joinToString(" ") { "haan" }
+            }
+        }
+        assertEquals(List(8) { "haan" }.joinToString(" "), result)
+    }
+
+    @Test
     fun plausibility() {
         assertTrue(UrduRomanText.plausible(3, "aap kaise hain"))
         assertTrue(UrduRomanText.plausible(2, "theek hai"))
         assertFalse(UrduRomanText.plausible(4, "haan"))
+        assertFalse(UrduRomanText.plausible(20, List(12) { "a" }.joinToString(" ")))
         assertFalse(UrduRomanText.plausible(1, "a b c d e"))
         assertFalse(UrduRomanText.plausible(1, ""))
     }

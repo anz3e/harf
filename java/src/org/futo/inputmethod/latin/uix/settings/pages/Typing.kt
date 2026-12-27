@@ -1,5 +1,9 @@
 package org.futo.inputmethod.latin.uix.settings.pages
 
+import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
+import org.futo.inputmethod.latin.utils.HarfLayoutStyles
+import org.futo.inputmethod.latin.utils.HarfLayoutStyle
+import org.futo.inputmethod.latin.SubtypesSetting
 import android.content.Context
 import android.media.AudioManager
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -746,7 +750,14 @@ val KeysSettingsMenu = UserSettingsMenu(
             subtitle = R.string.keyboard_settings_period_key_subtitle2,
             key = Settings.PREF_ENABLE_ALT_PERIOD_KEY,
             default = {false},
-        ),
+        ).copy(visibilityCheck = {
+            // The Harf and Samsung styles have a period key of their own, which this doesn't change
+            useDataStoreValue(SubtypesSetting).any {
+                HarfLayoutStyles.styleOf(it).let { style ->
+                    style != HarfLayoutStyle.Harf && style != HarfLayoutStyle.Samsung
+                }
+            }
+        }),
 
         userSettingSection(R.string.morekey_settings_spacebar_title),
 

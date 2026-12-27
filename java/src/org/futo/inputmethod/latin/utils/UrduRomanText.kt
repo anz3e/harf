@@ -4,6 +4,7 @@ package org.futo.inputmethod.latin.utils
 object UrduRomanText {
     /** Longest piece handed to the model at once; it was trained on short sentences. */
     const val MAX_WORDS = 20
+    private const val SHORTEST_SPLIT = 4
 
     private val breaks = Regex("[\\u06D4\\u061F\\u060C\\u061B.?!,;:\\n]+")
 
@@ -37,17 +38,28 @@ object UrduRomanText {
 
         val converted = ArrayList<String>()
         for (chunk in words.chunked(MAX_WORDS)) {
-            val input = chunk.joinToString(" ")
-            val result = model(input)?.trim()
-            converted.add(if (result != null && plausible(chunk.size, result)) result else UrduTransliteration.toRoman(input))
+            converted.add(convertWords(chunk, model))
         }
         return lead + converted.joinToString(" ") + trail
+    }
+
+    /** A piece the model can't do whole, such as one with rare words, is tried again in halves. */
+    private suspend fun convertWords(words: List<String>, model: suspend (String) -> String?): String {
+        val input = words.joinToString(" ")
+        val result = model(input)?.trim()
+        if (result != null && plausible(words.size, result)) return result
+        if (words.size < SHORTEST_SPLIT) return UrduTransliteration.toRoman(input)
+
+        val half = words.size / 2
+        return convertWords(words.subList(0, half), model) + " " +
+                convertWords(words.subList(half, words.size), model)
     }
 
     /** Rejects answers that dropped or invented a lot of words, which means the model went astray. */
     internal fun plausible(inputWords: Int, result: String): Boolean {
         if (result.isEmpty() || hasUrdu(result)) return false
         val n = result.split(Regex("\\s+")).size
-        return n * 2 >= inputWords && n <= inputWords * 2 + 2
+        // At most one word in five may go missing, or one of a short piece
+        return n >= inputWords - maxOf(1, inputWords / 5) && n <= inputWords * 2 + 2
     }
 }

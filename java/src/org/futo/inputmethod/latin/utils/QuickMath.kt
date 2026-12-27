@@ -7,14 +7,15 @@ import java.math.RoundingMode
 /**
  * Works out sums typed in a text field once "=" is typed: "2+2=" gives "4".
  *
- * Knows + - × ÷ (also * / x and −), brackets, decimals, thousands commas and %. After + or - a
+ * Knows + - × ÷ (also * / x and −), brackets, decimals, thousands and lakh commas, currency marks
+ * such as "Rs" and "$" in front of a number, and %. After + or - a
  * percentage is taken of what comes before it, like on a pocket calculator: 200+10% is 220.
  *
  * Kept free of Android so it can be unit tested.
  */
 object QuickMath {
     /** How much text before the cursor is worth passing to [resultFor]. */
-    const val LOOKBACK = 120
+    const val LOOKBACK = 600
 
     private const val MAX_DECIMALS = 8
     private const val MAX_WHOLE_DIGITS = 18
@@ -23,6 +24,10 @@ object QuickMath {
 
     private val PRECISION = MathContext(40, RoundingMode.HALF_EVEN)
     private val THOUSANDS = Regex("\\d{1,3}(,\\d{3})+(\\.\\d+)?")
+    private val LAKHS = Regex("\\d{1,2}(,\\d{2})+,\\d{3}(\\.\\d+)?")
+    private val CURRENCY = Regex(
+        "((?<![\\p{L}\\p{N}])(Rs\\.?|PKR|AED|USD|SAR|INR)|(?<![\\p{L}])[$€£¥₨₹]) ?(?=\\p{Nd})",
+        RegexOption.IGNORE_CASE)
     private val PLAIN = Regex("(\\d+(\\.\\d*)?|\\.\\d+)")
 
     // Written like sums, never meant as one.
@@ -35,9 +40,11 @@ object QuickMath {
      * followed by "=" (an automatic space after it is fine).
      */
     fun resultFor(textBeforeCursor: CharSequence): String? {
-        val text = textBeforeCursor.toString().removeSuffix(" ")
+        // Text that fills the window may have been cut, so a sum reaching its start has no answer
+        val cut = textBeforeCursor.length >= LOOKBACK
+        val text = textBeforeCursor.toString().removeSuffix(" ").replace(CURRENCY, "")
         if (!text.endsWith('=')) return null
-        val raw = lastExpression(text.dropLast(1)) ?: return null
+        val raw = lastExpression(text.dropLast(1), cut) ?: return null
         val expression = normalize(raw)
         if (DAY_MONTH_YEAR.matches(expression) || YEAR_MONTH_DAY.matches(expression)
             || PHONE_NUMBER.matches(expression)) return null
@@ -50,7 +57,7 @@ object QuickMath {
     }
 
     /** The longest run of sum-like text at the end of [text], if it stands on its own. */
-    private fun lastExpression(text: String): String? {
+    private fun lastExpression(text: String, cut: Boolean): String? {
         var start = text.length
         while (start > 0) {
             val c = text[start - 1]
@@ -69,6 +76,7 @@ object QuickMath {
             if (!belongs) break
             start--
         }
+        if (cut && start == 0) return null
 
         // Part of something longer, such as a link, a code or "a+1=".
         val attachedTo = text.getOrNull(start - 1)
@@ -197,7 +205,8 @@ object QuickMath {
             val start = pos
             while (peek()?.let { it.isDigit() || it == '.' || it == ',' } == true) pos++
             val raw = text.substring(start, pos)
-            if (raw.length > MAX_NUMBER_LENGTH || !(PLAIN.matches(raw) || THOUSANDS.matches(raw))) throw NotASum()
+            if (raw.length > MAX_NUMBER_LENGTH
+                || !(PLAIN.matches(raw) || THOUSANDS.matches(raw) || LAKHS.matches(raw))) throw NotASum()
             // 0300-1234567 is a phone number, 007 a code.
             if (raw.length > 1 && raw[0] == '0' && raw[1] != '.') throw NotASum()
             return BigDecimal(raw.replace(",", "").removeSuffix("."))

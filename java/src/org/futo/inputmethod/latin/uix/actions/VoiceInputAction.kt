@@ -287,7 +287,10 @@ private class VoiceInputActionWindow(
         }
     }
 
+    private var isClosed = false
+
     override fun close(): CloseResult {
+        isClosed = true
         inputTransaction.cancel()
         runBlocking { initJob.cancelAndJoin() }
         recognizerView.value?.cancel()
@@ -372,6 +375,8 @@ private class VoiceInputActionWindow(
 
         manager.getLifecycleScope().launch(Dispatchers.Main) {
             val sanitized = ModelOutputSanitizer.sanitize(localiseFinalOutput(result), inputTransaction.textContext)
+            // Left while it was converting: whatever panel is open now is not ours to close
+            if (isClosed) return@launch
             inputTransaction.commit(sanitized)
             manager.announce(sanitized)
             manager.closeActionWindow()

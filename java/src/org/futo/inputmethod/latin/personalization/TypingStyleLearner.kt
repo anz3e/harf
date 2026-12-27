@@ -847,6 +847,12 @@ object TypingStyleLearner {
         }
     }
 
+    /** Harf: removes the copies of learned words kept for undoing imports, and their names. */
+    @JvmStatic
+    fun deleteAllSnapshots(context: Context) {
+        snapshotsRoot(context).deleteRecursively()
+    }
+
     fun listImportHistory(context: Context): List<ImportHistoryEntry> {
         val file = historyFile(context)
         if (!file.isFile) return emptyList()

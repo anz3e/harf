@@ -856,6 +856,8 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
 
     override fun onMovePointer(steps: Int, stepOverWords: Boolean, select: Boolean?) {
         setNeutralSuggestionStrip()
+        // The space bar passes no selection, the arrow buttons do
+        if (select == null) inputLogic.startCursorDrag()
 
         val shiftMode: Int = helper.keyboardShiftMode
         val select = select
@@ -874,6 +876,7 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
 
     override fun onMoveDeletePointer(steps: Int) {
         setNeutralSuggestionStrip()
+        inputLogic.startCursorDrag()
         if (inputLogic.mConnection.hasCursorPosition()) {
             val stepOverWords =
                 settings.current.mBackspaceMode == Settings.BACKSPACE_MODE_WORDS
@@ -896,6 +899,7 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
     }
 
     override fun onUpWithDeletePointerActive() {
+        inputLogic.endCursorDrag()
         if (inputLogic.mConnection.hasSelection()) {
             val selection: CharSequence? = inputLogic.mConnection.getSelectedText(0)
 
@@ -942,6 +946,7 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
     }
 
     override fun onUpWithPointerActive() {
+        inputLogic.endCursorDrag()
         inputLogic.restartSuggestionsOnWordTouchedByCursor(
             settings.current, null,
             false,

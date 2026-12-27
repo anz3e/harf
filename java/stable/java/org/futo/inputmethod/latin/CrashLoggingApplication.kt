@@ -102,10 +102,22 @@ class CrashLoggingApplication : Application() /*, Configuration.Provider*/ {
     companion object {
         var acraInitialized = false
 
+        // Harf: a crash report must not carry what someone typed, picked or blocked. Switches and
+        // numbers go along, text only for these.
+        private val REPORTABLE_TEXT = setOf(
+            "activeThemeOption", "harf_layout_style", "activeSubtype", "subtypes",
+            "harf_off_subtypes", "urdu_voice_script", "longPressKeyOrdering",
+            "keyboard_settings_portrait", "keyboard_settings_landscape", "keyboard_settings_fold"
+        )
+
         fun logPreferences(preferences: Preferences) {
             if(acraInitialized) {
                 preferences.asMap().forEach {
-                    ACRA.errorReporter.putCustomData(it.key.name, it.value.toString())
+                    val value: Any = it.value
+                    if (value is Boolean || value is Int || value is Long || value is Float
+                        || it.key.name in REPORTABLE_TEXT) {
+                        ACRA.errorReporter.putCustomData(it.key.name, value.toString())
+                    }
                 }
             }
         }

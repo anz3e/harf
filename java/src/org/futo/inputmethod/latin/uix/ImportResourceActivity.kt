@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Resources
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import android.provider.OpenableColumns
 import android.util.Log
 import android.view.inputmethod.InputMethodSubtype
@@ -79,6 +80,7 @@ import org.futo.voiceinput.shared.types.ModelFileFile
 import org.futo.voiceinput.shared.types.ModelLoader
 import java.io.BufferedReader
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.nio.ByteBuffer
@@ -723,14 +725,24 @@ class ImportResourceActivity : ComponentActivity() {
                     val contentResolver = applicationContext.contentResolver
                     val outDirectory = ModelPaths.getModelDirectory(applicationContext)
                     val outputFile = File(outDirectory, outputFileName)
-                    if (outputFile.exists()) {
-                        outputFile.delete()
-                    }
 
-                    contentResolver.openInputStream(uri!!)!!.use { inputStream ->
-                        outputFile.outputStream().use { outputStream ->
-                            inputStream.copyTo(outputStream, 1024)
+                    // Harf: the old model stays until the new one is copied and checked
+                    val part = File(applicationContext.cacheDir, "$outputFileName.part")
+                    try {
+                        contentResolver.openInputStream(uri!!)!!.use { inputStream ->
+                            part.outputStream().use { outputStream ->
+                                inputStream.copyTo(outputStream, 64 * 1024)
+                            }
                         }
+                        ModelPaths.checkModel(part, pickedFileName() ?: outputFileName)
+                        if (!part.renameTo(outputFile)) {
+                            throw IOException("Could not save the model")
+                        }
+                    } catch (e: Exception) {
+                        importFailed(e)
+                        return@withContext
+                    } finally {
+                        part.delete()
                     }
 
                     // 2. Update reference
@@ -739,14 +751,23 @@ class ImportResourceActivity : ComponentActivity() {
                 } else {
                     // 1. Copy file
                     val contentResolver = applicationContext.contentResolver
-                    contentResolver.openInputStream(uri!!)!!.use { inputStream ->
-                        val outputFile =
-                            File(applicationContext.getExternalFilesDir(null), outputFileName)
-                        if(outputFile.exists()) { outputFile.delete() }
-
-                        outputFile.outputStream().use { outputStream ->
-                            inputStream.copyTo(outputStream, 1024)
+                    val outputFile =
+                        File(applicationContext.getExternalFilesDir(null), outputFileName)
+                    val part = File(outputFile.path + ".part")
+                    try {
+                        contentResolver.openInputStream(uri!!)!!.use { inputStream ->
+                            part.outputStream().use { outputStream ->
+                                inputStream.copyTo(outputStream, 64 * 1024)
+                            }
                         }
+                        if (!part.renameTo(outputFile)) {
+                            throw IOException("Could not save the file")
+                        }
+                    } catch (e: Exception) {
+                        importFailed(e)
+                        return@withContext
+                    } finally {
+                        part.delete()
                     }
 
                     // 2. Update reference
@@ -767,6 +788,13 @@ class ImportResourceActivity : ComponentActivity() {
         }
     }
 
+
+    /** Says why the file was not taken and closes, leaving the one in use as it was. */
+    private suspend fun importFailed(e: Exception) = withContext(Dispatchers.Main) {
+        Toast.makeText(this@ImportResourceActivity, e.message ?: e.toString(), Toast.LENGTH_LONG)
+            .show()
+        finish()
+    }
 
     @Composable
     private fun InnerScreen() = itemBeingImported.value.let { item -> when(item) {

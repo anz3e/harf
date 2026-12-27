@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -99,8 +100,12 @@ fun StripAnimatedText(
             drawPiece(layout, style.color, center.x - layout.size.width * fit / 2f, top, fit, 1f, 1f)
         } else {
             val baseline = top + layout.firstBaseline
-            state.morph.leaving.forEach { drawPiece(it, style.color, baseline) }
-            state.morph.current.forEach { drawPiece(it, style.color, baseline) }
+            // Letters stay in this slot, not gliding over the word next to it. Only the sides are
+            // clipped, so that tall scripts keep their marks.
+            clipRect(left = 0f, top = -size.height, right = size.width, bottom = size.height * 2f) {
+                state.morph.leaving.forEach { drawPiece(it, style.color, baseline) }
+                state.morph.current.forEach { drawPiece(it, style.color, baseline) }
+            }
         }
     }
 }

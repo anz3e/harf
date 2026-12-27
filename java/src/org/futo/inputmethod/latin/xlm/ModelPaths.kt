@@ -12,6 +12,7 @@ import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.uix.SettingsKey
 import org.futo.inputmethod.latin.uix.getSetting
 import org.futo.inputmethod.latin.uix.setSetting
+import org.futo.inputmethod.latin.utils.GgufCheck
 import org.futo.inputmethod.latin.utils.JniUtils
 import java.io.File
 import java.io.FileOutputStream
@@ -114,6 +115,8 @@ object ModelPaths {
             throw IllegalArgumentException("File's extension must equal 'gguf'")
         }
 
+        // Harf: written aside first, so that a copy that stops halfway is never taken for a model
+        val part = File(context.cacheDir, "$fileName.part")
         context.contentResolver.openInputStream(uri)?.use { inputStream ->
             var read = 0
             val bytes = ByteArray(1024)
@@ -130,7 +133,7 @@ object ModelPaths {
                 throw IllegalArgumentException("File \"${file.name}\" does not appear to be a GGUF file")
             }
 
-            file.outputStream().use { outputStream ->
+            part.outputStream().use { outputStream ->
                 while (read != -1) {
                     outputStream.write(bytes, 0, read)
                     read = inputStream.read(bytes)
@@ -138,20 +141,36 @@ object ModelPaths {
             }
         }
 
+        try {
+            checkModel(part, file.name)
+            if(!part.renameTo(file)) {
+                throw IllegalArgumentException("Could not save \"${file.name}\"")
+            }
+        } finally {
+            part.delete()
+        }
+
+        return file
+    }
+
+    /** Throws unless [model] is a whole file that harf can use for suggestions. */
+    fun checkModel(model: File, name: String) {
+        if(!GgufCheck.isComplete(model)) {
+            throw IllegalArgumentException("File \"$name\" is cut off or damaged. Download it again.")
+        }
+
         // Attempt to load metadata here and check if it can even load
         val details = ModelInfoLoader(
-            name = file.nameWithoutExtension,
-            path = file
+            name = name,
+            path = model
         ).loadDetails()
 
         if(details == null) {
-            file.delete()
-            throw IllegalArgumentException("Failed to load metadata, file \"${file.name}\" may not be a valid GGUF file")
+            throw IllegalArgumentException("Failed to load metadata, file \"$name\" may not be a valid GGUF file")
         }
 
         // Check that the model has any features at all
         if(details.features.isEmpty()) {
-            file.delete()
             throw IllegalArgumentException("Model is a valid GGUF file, but does not support use as a keyboard language model (it lacks KeyboardLM metadata).\n\nIf you are a model creator: models must support specific features and prompt formats; arbitrary gguf models are unsupported at this time. Refer to the model creation documentation for more details.")
         }
 
@@ -160,11 +179,8 @@ object ModelPaths {
             !(supportedFeatures.contains(it) || it.startsWith("opt_") || it.startsWith("_"))
         }
         if(unsupportedFeatures.isNotEmpty()) {
-            file.delete()
             throw IllegalArgumentException("Model has the following unknown features: [${unsupportedFeatures.joinToString(separator=", ")}]\nYou probably need to update FUTO Keyboard.")
         }
-
-        return file
     }
 
     suspend fun signalReloadModels() {
@@ -205,10 +221,10 @@ object ModelPaths {
 
             // TODO: This assumes the extension is .gguf
             val modelFile = File(modelDirectory, "$modelName.gguf")
-            if(modelFile.exists()) {
+            if(modelFile.exists() && GgufCheck.isComplete(modelFile)) {
                 modelOptionsByLanguage[language] = ModelInfoLoader(modelFile, modelName)
             } else {
-                Log.e("ModelPaths", "Option for language $language set to $modelName, but could not find ${modelFile.absolutePath}")
+                Log.e("ModelPaths", "Option for language $language set to $modelName, but ${modelFile.absolutePath} is missing or cut off")
             }
         }
 
@@ -233,9 +249,10 @@ object ModelPaths {
         if(oldFile.isFile) oldFile.delete()
 
         val tgtFile = File(directory, "$BASE_MODEL_NAME.gguf")
-        if(!tgtFile.isFile) {
+        if(!tgtFile.isFile || !GgufCheck.isComplete(tgtFile)) {
+            val part = File(context.cacheDir, "$BASE_MODEL_NAME.gguf.part")
             context.resources.openRawResource(BASE_MODEL_RESOURCE).use { inputStream ->
-                FileOutputStream(tgtFile).use { outputStream ->
+                FileOutputStream(part).use { outputStream ->
                     var read = 0
                     val bytes = ByteArray(1024)
                     while (inputStream.read(bytes).also { read = it } != -1) {
@@ -243,6 +260,7 @@ object ModelPaths {
                     }
                 }
             }
+            part.renameTo(tgtFile)
         }
     }
 

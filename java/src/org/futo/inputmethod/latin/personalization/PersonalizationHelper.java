@@ -79,6 +79,7 @@ public class PersonalizationHelper {
                 }
             }
             sLangUserHistoryDictCache.clear();
+            TypingStyleLearner.deleteAllSnapshots(context);
             final File filesDir = context.getFilesDir();
             if (filesDir == null) {
                 Log.e(TAG, "context.getFilesDir() returned null.");

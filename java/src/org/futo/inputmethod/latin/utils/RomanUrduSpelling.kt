@@ -27,7 +27,9 @@ class RomanUrduSpelling(
         val own = words[lower]
         val best = if (own != null) {
             // Their word already: only a much more usual spelling of it replaces it.
-            val sameWord = bySpelling[spellingKey(lower)].orEmpty() +
+            // A long and a short vowel may be two words (kam, kaam), and they wrote this one
+            val sameWord = bySpelling[spellingKey(lower)].orEmpty()
+                .filterNot { onlyVowelLengthApart(lower, it.word.lowercase()) } +
                     listOfNotNull(words[dropLastVowel(lower)]) +
                     ALTERNATIVES.filter { lower in it }.flatten().mapNotNull { words[it] }
             val margin = if (ALTERNATIVES.any { lower in it }) SMALL_MARGIN else LARGE_MARGIN
@@ -39,9 +41,11 @@ class RomanUrduSpelling(
                 grouped.isNotEmpty() -> grouped.maxByOrNull { it.probability }
                 // An English word in the middle of Urdu speech is already spelled right.
                 isEnglishWord(lower) -> null
-                else -> bySpelling[spellingKey(lower)]?.maxByOrNull { it.probability }
+                else -> bySpelling[spellingKey(lower)]?.filterNot { differentWords(lower, it.word) }
+                    ?.maxByOrNull { it.probability }
                     ?: if (lower.length >= 4) {
-                        bySound[soundKey(lower)]?.maxByOrNull { it.probability }
+                        bySound[soundKey(lower)]?.filterNot { differentWords(lower, it.word) }
+                            ?.maxByOrNull { it.probability }
                     } else {
                         null
                     }
@@ -69,6 +73,23 @@ class RomanUrduSpelling(
             setOf("ye", "yeh"),
             setOf("wo", "woh"),
         )
+
+        /** Short and long vowels that are two words, which must never be turned into each other. */
+        private val DIFFERENT_WORDS = listOf(
+            "kam" to "kaam", "din" to "deen", "jan" to "jaan", "sal" to "saal", "mal" to "maal",
+            "dur" to "door", "mil" to "meel", "kal" to "kaal", "hal" to "haal", "man" to "maan",
+            "par" to "paar", "chal" to "chaal", "dam" to "daam", "jal" to "jaal", "rat" to "raat",
+            "sir" to "seer", "pir" to "peer", "bal" to "baal", "gal" to "gaal", "nam" to "naam",
+            "pul" to "pool", "suna" to "soona", "tal" to "taal", "bara" to "baara",
+        ).flatMap { (a, b) -> listOf(a to b, b to a) }.toSet()
+
+        private fun differentWords(spoken: String, own: String) =
+            (spoken to own.lowercase()) in DIFFERENT_WORDS
+
+        private fun onlyVowelLengthApart(a: String, b: String): Boolean {
+            fun short(w: String) = w.replace("aa", "a").replace("ee", "i").replace("oo", "u")
+            return a != b && short(a) == short(b)
+        }
 
         /** Spellings with the same key are the same word: yaar/yar, theek/thik, hoon/hun. */
         internal fun spellingKey(word: String): String =

@@ -899,7 +899,9 @@ struct LanguageModelState {
 
         token_sequence urdu = model->tokenize(trim(text) + " ");
         if(urdu.empty()) return "";
-        if(urdu.size() > 40) urdu.resize(40); // the model was trained on at most 40 input tokens
+        // The model was trained on at most 40 input tokens. Cutting the rest off would lose words, so
+        // say nothing and let the caller send a shorter piece.
+        if(urdu.size() > 40) return "";
 
         token_sequence prompt = { 1, specialTokens.XUR }; // BOS
         prompt.insert(prompt.end(), urdu.begin(), urdu.end());

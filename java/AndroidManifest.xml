@@ -43,7 +43,8 @@
          android:icon="@mipmap/ic_launcher"
          android:roundIcon="@mipmap/ic_launcher_round"
          android:supportsRtl="true"
-         android:allowBackup="true"
+         android:allowBackup="false"
+         android:dataExtractionRules="@xml/harf_data_extraction"
          android:largeHeap="true"
          android:enableOnBackInvokedCallback="true"
          android:name=".CrashLoggingApplication">

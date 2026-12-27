@@ -30,6 +30,20 @@ class QuickMathTest {
     }
 
     @Test
+    fun lakhsAndCurrency() {
+        check("175000", "1,50,000+25,000=")
+        check("700", "Rs500+200=", "Rs 500+200=", "Rs.500+200=", "\$500+200=", "Total PKR 500 + PKR 200=")
+        check(null, "cars500+200=", "1,50,00+1=")
+    }
+
+    @Test
+    fun longSumsAreReadWholeOrNotAtAll() {
+        check("10000", List(40) { "250" }.joinToString("+") + "=")
+        val tooLong = List(200) { "250" }.joinToString("+") + "="
+        assertNull(QuickMath.resultFor(tooLong.takeLast(QuickMath.LOOKBACK)))
+    }
+
+    @Test
     fun percentages() {
         check("220", "200+10%=")
         check("180", "200-10%=")

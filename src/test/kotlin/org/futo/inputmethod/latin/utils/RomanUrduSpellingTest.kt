@@ -30,6 +30,14 @@ class RomanUrduSpellingTest {
     }
 
     @Test
+    fun neverTurnsAShortVowelWordIntoALongOne() {
+        assertEquals("kam", spelling("kam" to 60, "kaam" to 220).apply("kam"))
+        assertEquals("deen", spelling("din" to 200).apply("deen"))
+        assertEquals("kaam", spelling("kam" to 200).apply("kaam"))
+        assertEquals("theek yar", spelling("theek" to 90, "yar" to 90).apply("thik yaar"))
+    }
+
+    @Test
     fun keepsCapitalsAndPunctuation() {
         assertEquals("Yaar, kidhr?", mine.apply("Yar, kidhar?"))
     }

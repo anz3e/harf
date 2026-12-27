@@ -515,6 +515,8 @@ class ClipboardHistoryManager(val context: Context, val coroutineScope: Lifecycl
 
     private val screenshotHelper = ScreenshotHelper(context, coroutineScope, object : ScreenshotListener {
         override suspend fun onScreenshotAdded(mime: String, uri: Uri, timestampMs: Long): Boolean {
+            // Harf: passed over for good, so that it isn't saved once incognito is turned off
+            if (IncognitoMode.isEnabled()) return true
             return addImageEntry(listOf(mime), uri, timestamp = timestampMs, keepUri = true)
         }
 

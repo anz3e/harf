@@ -31,7 +31,7 @@ rows:
       - {type: base, spec: "8", baseFirstInMoreKeys: true, moreKeys: ["⁸"], attributes: *attrs}
       - {type: base, spec: "9", baseFirstInMoreKeys: true, moreKeys: ["⁹"], attributes: *attrs}
       # Tap for the full stop, hold for the others
-      - {type: base, spec: "\u06D4\u060C-/|\u06D4", hint: " ", moreKeys: ["\u060C", "-", "/", ":", "+", "*", "#", "(", ")"], attributes: {style: Functional, width: Regular, showPopup: false, labelFlags: {autoXScale: true}}}
+      - {type: base, spec: ".,-/|.", hint: " ", moreKeys: ["\u06D4", ",", "\u060C", "-", "/", ":", "+", "*", "#", "(", ")"], attributes: {style: Functional, width: Regular, showPopup: false, labelFlags: {autoXScale: true}}}
     splittable: false
   - bottom:
       - {type: base, spec: "!@#|!code/key_to_number_layout", attributes: {style: Functional, width: Custom1, showPopup: false, labelFlags: {autoXScale: true}}}

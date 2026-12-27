@@ -987,6 +987,12 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
      * Returns dictionary content required for syncing.
      */
     public WordProperty[] getWordPropertiesForSyncing() {
+        final WordProperty[] words = getWordPropertiesOrNull();
+        return words == null ? DEFAULT_WORD_PROPERTIES_FOR_SYNC : words;
+    }
+
+    /** Harf: like the above, but null when the words couldn't be read in time, which is not none. */
+    public WordProperty[] getWordPropertiesOrNull() {
         reloadDictionaryIfRequired();
         final AsyncResultHolder<WordProperty[]> result =
                 new AsyncResultHolder<>("WordPropertiesForSync");
@@ -1014,7 +1020,6 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
             }
         });
         // TODO: Figure out the best timeout duration for this API.
-        return result.get(DEFAULT_WORD_PROPERTIES_FOR_SYNC,
-                TIMEOUT_FOR_READ_OPS_IN_MILLISECONDS);
+        return result.get(null, TIMEOUT_FOR_READ_OPS_IN_MILLISECONDS);
     }
 }
