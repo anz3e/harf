@@ -33,6 +33,10 @@ SCREENS = [
     ("Languages", [[r"^Languages"]], "languages"),
     ("Suggestions & correction", [[r"^Suggestions? (&|and) correction"], [r"^Text Prediction"]],
      "predictiveText"),
+    ("Suggestion switches", [[r"^Suggestions? (&|and) correction", r"^Suggestions$"]],
+     "harfSuggestions"),
+    ("Corrections you undo", [[r"^Suggestions? (&|and) correction", r"^Corrections you undo"]],
+     "harfUndone"),
     ("Payment", [[r"^Payment"]], "payment"),
     ("What's new", [[r"^What.s new"], [r"^About", r"^What.s new"], [r"^Help", r"^What.s new"]], None),
     ("Layout style", [[r"^(Keyboard|Layout) style"], [r"^Layout$", r"^(Keyboard|Layout) style"],
@@ -295,6 +299,44 @@ class Run:
         if not any(l.lower() == "joe@example.com" for l in self.labels(items)):
             raise Fail(f"the address is not offered after 'joe': {self.labels(items)}")
         return f"strip: {self.labels(items)}"
+
+    def emoticon_space(self):
+        self.type_fresh("hello ")
+        self.kb.hold("b")  # :
+        self.d.wait(0.5)
+        self.kb.hold("l")  # )
+        self.d.wait(1)
+        text = self.field()
+        self.shot("hello emoticon")
+        if ":" not in text or ")" not in text:
+            raise Skip(f"could not type the emoticon, the field has {text!r}")
+        if not text.lower().startswith("hello :)"):
+            raise Fail(f"after 'hello :)' the field has {text!r}")
+        return f"field: {text!r}"
+
+    def time_before(self):
+        self.need_keys()
+        self.reset()
+        self.kb.hold("w")  # 2
+        self.d.wait(0.5)
+        self.kb.press(" ghanty pehly")
+        if not self.field().startswith("2 "):
+            raise Skip(f"could not type the number, the field has {self.field()!r}")
+        items = self.strip()
+        self.shot("2 ghanty pehly suggestion")
+        if not items:
+            raise Skip("the strip is empty")
+        if not any(re.search(r"\d{1,2}:\d{2}", l) for l in self.labels(items)):
+            raise Fail(f"no time in the strip after '2 ghanty pehly': {self.labels(items)}")
+        return f"field: {self.field()!r}, strip: {self.labels(items)}"
+
+    def tap_map(self):
+        self.tap_settings(r"^Suggestions? (&|and) correction", r"^Where your taps land")
+        labels = self.labels(self.app_nodes())
+        self.shot("where your taps land")
+        if not any(l.strip() == "Cover" for l in labels):
+            raise Fail(f"the popup did not open: {labels[:25]}")
+        return f"popup: {labels[:12]}"
 
     # Themes, emoji words and languages
 
@@ -687,6 +729,8 @@ class Run:
             self.check("parso offers two days ahead and back",
                        lambda: self.date_word("parso", [2, -2]))
             self.check("time offers the clock time", self.clock)
+            self.check("New: 2 ghanty pehly offers a time", self.time_before)
+            self.check("New: hello :) keeps its space", self.emoticon_space)
             self.check("New: an email address typed once is offered", self.email_learned)
             self.emoji_words()
             self.check("Half typed thum offers 👍", lambda: self.emoji_early("thum", "👍"))
@@ -698,6 +742,7 @@ class Run:
                            lambda n=name, p=paths, r=route: self.settings_screen(n, p, r))
             self.check("New: Snowfall Adaptive theme", self.snowfall)
             self.check("New: emoji words table", self.emoji_table)
+            self.check("New: where your taps land popup", self.tap_map)
             self.check("New: hold space to change language", self.space_languages)
             self.check("New: turn a language off", self.language_off)
             self.check("Number row on harf layout", self.number_row)
