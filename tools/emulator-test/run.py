@@ -315,15 +315,15 @@ class Run:
         self.reset()
         self.kb.hold("w")  # 2
         self.d.wait(0.5)
-        self.kb.press(" ghanty pehly")
+        self.kb.press(" hours ago")
         if not self.field().startswith("2 "):
             raise Skip(f"could not type the number, the field has {self.field()!r}")
         items = self.strip()
-        self.shot("2 ghanty pehly suggestion")
+        self.shot("2 hours ago suggestion")
         if not items:
             raise Skip("the strip is empty")
         if not any(re.search(r"\d{1,2}:\d{2}", l) for l in self.labels(items)):
-            raise Fail(f"no time in the strip after '2 ghanty pehly': {self.labels(items)}")
+            raise Fail(f"no time in the strip after '2 hours ago': {self.labels(items)}")
         return f"field: {self.field()!r}, strip: {self.labels(items)}"
 
     def tap_map(self):
@@ -725,7 +725,7 @@ class Run:
             self.check("parso offers two days ahead and back",
                        lambda: self.date_word("parso", [2, -2]))
             self.check("time offers the clock time", self.clock)
-            self.check("New: 2 ghanty pehly offers a time", self.time_before)
+            self.check("New: 2 hours ago offers a time", self.time_before)
             self.check("New: hello :) keeps its space", self.emoticon_space)
             self.check("New: an email address typed once is offered", self.email_learned)
             self.emoji_words()
