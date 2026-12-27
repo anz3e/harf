@@ -33,10 +33,6 @@ SCREENS = [
     ("Languages", [[r"^Languages"]], "languages"),
     ("Suggestions & correction", [[r"^Suggestions? (&|and) correction"], [r"^Text Prediction"]],
      "predictiveText"),
-    ("Suggestion switches", [[r"^Suggestions? (&|and) correction", r"^Suggestions$"]],
-     "harfSuggestions"),
-    ("Corrections you undo", [[r"^Suggestions? (&|and) correction", r"^Corrections you undo"]],
-     "harfUndone"),
     ("Payment", [[r"^Payment"]], "payment"),
     ("What's new", [[r"^What.s new"], [r"^About", r"^What.s new"], [r"^Help", r"^What.s new"]], None),
     ("Layout style", [[r"^(Keyboard|Layout) style"], [r"^Layout$", r"^(Keyboard|Layout) style"],
@@ -743,6 +739,10 @@ class Run:
             self.check("New: Snowfall Adaptive theme", self.snowfall)
             self.check("New: emoji words table", self.emoji_table)
             self.check("New: where your taps land popup", self.tap_map)
+            for name, route in (("Suggestion switches", "harfSuggestions"),
+                                ("Corrections you undo", "harfUndone")):
+                self.check(f"New: {name}",
+                           lambda n=name, r=route: self.settings_screen(n, [], r))
             self.check("New: hold space to change language", self.space_languages)
             self.check("New: turn a language off", self.language_off)
             self.check("Number row on harf layout", self.number_row)
