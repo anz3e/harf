@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.view.inputmethod.InputMethodSubtype
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import org.futo.inputmethod.latin.ActiveSubtype
 import org.futo.inputmethod.latin.Subtypes
@@ -93,8 +94,12 @@ class LanguagePopup private constructor(
             }
 
             val scheme = (theme as? BasicThemeProvider)?.colorScheme
-            val background = scheme?.surfaceContainerHigh?.toArgb() ?: 0xFF303034.toInt()
-            val textColor = scheme?.onSurface?.toArgb() ?: 0xFFFFFFFF.toInt()
+            // Set apart by fill alone, one step away from the letter keys in light and in dark
+            val background = scheme?.let {
+                val keys = it.keyboardContainer.compositeOver(it.keyboardSurface.copy(alpha = 1f))
+                it.onKeyboardContainer.copy(alpha = 0.14f).compositeOver(keys).toArgb()
+            } ?: 0xFF303034.toInt()
+            val textColor = scheme?.onKeyboardContainer?.toArgb() ?: 0xFFFFFFFF.toInt()
             val highlight = scheme?.primary?.toArgb() ?: 0xFF8AB4F8.toInt()
             val highlightText = scheme?.onPrimary?.toArgb() ?: 0xFF000000.toInt()
 

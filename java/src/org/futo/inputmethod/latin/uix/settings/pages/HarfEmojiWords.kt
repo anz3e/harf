@@ -1,7 +1,6 @@
 package org.futo.inputmethod.latin.uix.settings.pages
 
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +58,6 @@ private fun EmojiWordRow(word: String, emojis: List<String>, edit: () -> Unit) {
                 textAlign = TextAlign.End
             )
         }
-        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
     }
 }
 

@@ -11,7 +11,7 @@ All notable changes to Harf Keyboard are documented here.
 - **Time:** "time", "in 3 hours" or "30 min baad" offers the clock time.
 - **Email addresses** typed in any text box are learned on the phone and offered once you start typing one. Never in password or incognito fields.
 - **ﷺ** on long-press of s.
-- **Language popup on the space bar:** when swiping the space bar moves the cursor, hold it, slide up or down and let go.
+- **Language popup on the space bar:** when swiping the space bar moves the cursor, hold it, slide up or down and let go. It takes its colors from the keyboard theme, light or dark.
 - **Turn a language off** without removing it, on its page under Languages.
 - **Current keyboard wins close calls**, a switch under Languages for mixed typing. Off unless you turn it on.
 - **Snowfall Adaptive theme:** Snowfall by day, true black by night.
