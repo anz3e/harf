@@ -69,6 +69,12 @@
     <string name="harf_suggest_time_subtitle">A time for words like in 2 hours or 5 bajay</string>
     <string name="harf_suggest_maths_title">Maths</string>
     <string name="harf_suggest_maths_subtitle">The answer to a sum ending in =</string>
+    <string name="harf_undone_title">Corrections you undo</string>
+    <string name="harf_undone_subtitle">Undone three times, a correction is only offered</string>
+    <string name="harf_undone_explained">These are only offered on the suggestion strip. Pick one there, or remove it here, to have it automatic again.</string>
+    <string name="harf_undone_none">Nothing yet. A correction you undo three times will be listed here.</string>
+    <string name="harf_undone_pair">%1$s → %2$s</string>
+    <string name="harf_undone_remove">Correct this automatically again</string>
     <string name="harf_suggestions_section_strip">Suggestion strip</string>
     <string name="harf_suggestions_section_emoji">Emoji</string>
     <string name="harf_suggestions_section_correction">Correction</string>

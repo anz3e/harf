@@ -55,6 +55,7 @@ import org.futo.inputmethod.latin.uix.settings.pages.NumberRowSettingMenu
 import org.futo.inputmethod.latin.uix.settings.pages.PaymentScreen
 import org.futo.inputmethod.latin.uix.settings.pages.PaymentThankYouScreen
 import org.futo.inputmethod.latin.uix.settings.pages.HarfSuggestionsMenu
+import org.futo.inputmethod.latin.uix.settings.pages.UndoneCorrectionsScreen
 import org.futo.inputmethod.latin.uix.settings.pages.PredictiveTextMenu
 import org.futo.inputmethod.latin.uix.settings.pages.ProjectInfoView
 import org.futo.inputmethod.latin.uix.settings.pages.ResizeMenuLite
@@ -200,6 +201,7 @@ fun SettingsNavigator(
             composable("paid") { PaymentThankYouScreen { navController.navigateUp() } }
             composable("credits") { CreditsScreen(navController) }
             composable("harfEmojiWords") { HarfEmojiWordsScreen(navController) }
+            composable("harfUndone") { UndoneCorrectionsScreen(navController) }
             composable("harfLayoutStyle") { HarfLayoutStyleScreen(navController) }
             composable("whatsNew") { WhatsNewScreen(navController) }
             composable("exportingcfg") { ExportingMenu(navController) }

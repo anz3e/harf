@@ -18,6 +18,7 @@ package org.futo.inputmethod.latin.inputlogic;
 
 import org.futo.inputmethod.latin.uix.DataStoreHelper;
 import org.futo.inputmethod.latin.uix.HarfSettingKeysKt;
+import org.futo.inputmethod.latin.AutocorrectUndos;
 import android.os.SystemClock;
 import android.text.SpannableString;
 import android.text.TextUtils;
@@ -503,6 +504,7 @@ public final class InputLogic {
         if(mWordComposer.isComposingWord()) {
             rememberSuggestedWords(mConnection.getExpectedSelectionStart() - mWordComposer.sizeBeforeCursor(),
                     suggestion, suggestedWords);
+            AutocorrectUndos.picked(mImeHelper.getContext(), mWordComposer.getTypedWord(), suggestion);
         }
 
         mConnection.beginBatchEdit();
@@ -1019,6 +1021,13 @@ public final class InputLogic {
         if (!suggestedWords.isEmpty()) {
             suggestedWords.mWillAutoCorrect = suggestedWords.mWillAutoCorrect
                     && !mConnection.textBeforeCursorLooksLikeURL();
+            // Harf: undone too often, so it is only offered
+            if (suggestedWords.mWillAutoCorrect && suggestedWords.mTypedWordInfo != null
+                    && suggestedWords.size() > SuggestedWords.INDEX_OF_AUTO_CORRECTION
+                    && AutocorrectUndos.isOfferOnly(suggestedWords.mTypedWordInfo.mWord,
+                            suggestedWords.getInfo(SuggestedWords.INDEX_OF_AUTO_CORRECTION).mWord)) {
+                suggestedWords.mWillAutoCorrect = false;
+            }
             final SuggestedWordInfo suggestedWordInfo;
             if (suggestedWords.mWillAutoCorrect) {
                 suggestedWordInfo = suggestedWords.getInfo(SuggestedWords.INDEX_OF_AUTO_CORRECTION);
@@ -2423,6 +2432,9 @@ public final class InputLogic {
             }
         }
         mConnection.deleteTextBeforeCursor(deleteLength);
+        AutocorrectUndos.undone(mImeHelper.getContext(), originallyTypedWordString,
+                committedWordString, !settingsValues.mInputAttributes.mIsPasswordField
+                        && !settingsValues.mInputAttributes.mNoLearning);
         if (!TextUtils.isEmpty(committedWord)) {
             unlearnWord(committedWordString, inputTransaction.mSettingsValues,
                     Constants.EVENT_REVERT);

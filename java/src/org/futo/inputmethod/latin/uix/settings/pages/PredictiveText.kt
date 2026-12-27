@@ -184,6 +184,13 @@ val PredictiveTextMenu = UserSettingsMenu(
             AutocorrectStrengthSlider()
         },
 
+        userSettingNavigationItem(
+            title = R.string.harf_undone_title,
+            subtitle = R.string.harf_undone_subtitle,
+            style = NavigationItemStyle.Misc,
+            navigateTo = "harfUndone"
+        ),
+
         userSettingToggleSharedPrefs(
             title = R.string.auto_cap,
             subtitle = R.string.auto_cap_summary,
