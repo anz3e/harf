@@ -11,7 +11,6 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
 import android.widget.TextView
 import androidx.annotation.UiThread
-import androidx.appcompat.content.res.AppCompatResources
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -249,6 +248,9 @@ class FavoriteItemItem(val favorite: FavoriteGlyph, val emojiItem: EmojiItem) : 
         favorite.type == FavoriteGlyphType.AsciiEmoji
 }
 
+/** Harf: how much of the text colour fills a button behind a kaomoji. */
+const val BUTTON_FILL = 0.12f
+
 const val VIEW_EMOJI = 0
 const val VIEW_CATEGORY = 1
 const val VIEW_FAVORITE = 2
@@ -335,7 +337,7 @@ class EmojiGridAdapter(
 
     class EmojiViewHolder(
         context: Context,
-        rippleColor: Int,
+        private val rippleColor: Int,
         emojiTypeface: Typeface?,
         width: Int,
         height: Int
@@ -352,9 +354,11 @@ class EmojiGridAdapter(
             onToggleFavorite: (EmojiItem) -> Unit,
             color: Int,
             width: Int,
-            sizeMultiplier: Float
+            sizeMultiplier: Float,
+            fill: Int?
         ) {
             emojiView.layoutParams.width = width
+            emojiView.setTouchBackground(rippleColor, fill)
 
             emojiView.setTextColor(color)
             emojiView.setTextSizeMultiplier(sizeMultiplier)
@@ -398,7 +402,8 @@ class EmojiGridAdapter(
             onStartDrag: (RecyclerView.ViewHolder) -> Unit,
             color: Int,
             width: Int,
-            sizeMultiplier: Float
+            sizeMultiplier: Float,
+            fill: Int?
         ) {
             emojiView.layoutParams.width = width
             emojiView.setTextColor(color)
@@ -425,10 +430,7 @@ class EmojiGridAdapter(
                     }
                 }
             } else {
-                emojiView.background = AppCompatResources
-                    .getDrawable(emojiView.context, R.drawable.ripple_emoji_view)
-                    ?.mutate()
-                    ?.apply { setTint(rippleColor) }
+                emojiView.setTouchBackground(rippleColor, fill)
                 emojiView.setOnTouchListener(null)
                 emojiView.isClickable = true
                 emojiView.setOnClickListener {
@@ -495,7 +497,8 @@ class EmojiGridAdapter(
             holder.bindEmoji(
                 item.emoji, onClick, onSelectSkinTone, onToggleFavorite, contentColor.toArgb(),
                 if (item.isWide()) (emojiCellWidth * wideCellWidth).roundToInt() else emojiCellWidth,
-                if (item.isWide()) 0.8f else 1.0f
+                if (item.isWide()) 0.8f else 1.0f,
+                if (item.isWide()) contentColor.copy(alpha = BUTTON_FILL).toArgb() else null
             )
         } else if (item is FavoriteItemItem && holder is FavoriteViewHolder) {
             val isWide = item.isWide()
@@ -511,7 +514,8 @@ class EmojiGridAdapter(
                     isWide -> 0.52f
                     item.favorite.type == FavoriteGlyphType.Symbol -> 0.72f
                     else -> 1.0f
-                }
+                },
+                fill = if (isWide) contentColor.copy(alpha = BUTTON_FILL).toArgb() else null
             )
         } else if (item is CategoryItem && holder is CategoryViewHolder) {
             holder.bind(item)

@@ -18,6 +18,7 @@
 package org.futo.inputmethod.latin.uix.actions.emoji
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -25,6 +26,9 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.text.Layout
 import android.text.Spanned
@@ -57,6 +61,29 @@ class EmojiView @JvmOverloads constructor(
         background = AppCompatResources.getDrawable(context, R.drawable.ripple_emoji_view)
         background.setTint(rippleColor)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+
+    /**
+     * Harf: the touch ripple alone, or with [fill] also a filled shape behind, so that a kaomoji
+     * looks like a button. No border.
+     */
+    fun setTouchBackground(rippleColor: Int, fill: Int?) {
+        background = if (fill == null) {
+            AppCompatResources.getDrawable(context, R.drawable.ripple_emoji_view)
+                ?.mutate()
+                ?.apply { setTint(rippleColor) }
+        } else {
+            val density = resources.displayMetrics.density
+            fun shape(color: Int) = InsetDrawable(
+                GradientDrawable().apply {
+                    cornerRadius = 10 * density
+                    setColor(color)
+                },
+                (2 * density).toInt(), (3 * density).toInt(),
+                (2 * density).toInt(), (3 * density).toInt()
+            )
+            RippleDrawable(ColorStateList.valueOf(rippleColor), shape(fill), shape(Color.WHITE))
+        }
     }
 
     internal var willDrawVariantIndicator: Boolean = true

@@ -376,7 +376,8 @@
             "!icon/action_clipboard_history|!code/action_clipboard_history",
             "!icon/action_emoji|!code/action_emoji",
             "!icon/action_undo|!code/action_undo",
-            "!icon/action_redo|!code/action_redo"
+            "!icon/action_redo|!code/action_redo",
+            "!icon/action_settings|!code/action_settings"
         ],
         "emoji_action_key_shift_enter": [
             "!fixedColumnOrder!4",
@@ -388,7 +389,8 @@
             "!icon/action_emoji|!code/action_emoji",
             "!icon/enter_key|!code/key_shift_enter",
             "!icon/action_undo|!code/action_undo",
-            "!icon/action_redo|!code/action_redo"
+            "!icon/action_redo|!code/action_redo",
+            "!icon/action_settings|!code/action_settings"
         ],
         "emoji_action_key_navigation": [
             "!fixedColumnOrder!4",
@@ -401,7 +403,8 @@
             "!icon/previous_key|!code/key_action_previous",
             "!icon/next_key|!code/key_action_next",
             "!icon/action_undo|!code/action_undo",
-            "!icon/action_redo|!code/action_redo"
+            "!icon/action_redo|!code/action_redo",
+            "!icon/action_settings|!code/action_settings"
         ]
     },
     "label": {

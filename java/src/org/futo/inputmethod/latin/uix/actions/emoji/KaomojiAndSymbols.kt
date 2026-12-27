@@ -1,5 +1,6 @@
 package org.futo.inputmethod.latin.uix.actions.emoji
 
+import org.futo.inputmethod.latin.uix.actions.BUTTON_FILL
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -272,8 +273,9 @@ fun TextGlyphGrid(
     }
 
     val containerBg = LocalKeyboardScheme.current.keyboardContainer
-    val tileBg = LocalKeyboardScheme.current.keyboardSurface
     val textColor = LocalKeyboardScheme.current.onKeyboardContainer
+    // Filled like a button, lighter than a dark panel and darker than a light one
+    val tileBg = textColor.copy(alpha = BUTTON_FILL)
     val starColor = MaterialTheme.colorScheme.primary
 
     Column {
