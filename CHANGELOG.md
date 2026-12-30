@@ -6,7 +6,11 @@ All notable changes to Harf Keyboard are documented here.
 
 ## [0.37-urdu9] - 2026-12-31
 
+### Added
+- **Tap map:** each key now shows a fading blob for where your taps land and how far they scatter. Once it has done clearly better than the keys as drawn, autocorrect goes by it.
+
 ### Changed
+- **Tap map learning:** a word is learned only if it stays; deleting or undoing drops it. Letters autocorrect changed are not learned from, and a finger that slid counts where it landed.
 - **Suggestions & correction** is tidier: Correction and Suggestions up front, with Your words, Advanced and Extras on their own pages, and shorter wording.
 - **Space bar:** holding it changes language. A sideways swipe no longer can, and the small arrows are gone. Anyone who had swipe set to Switch language now has it on hold.
 - **Urdu voice typing:** an Urdu keyboard decides the script by itself. The voice setting, now "Urdu speech on other keyboards", is only for the others.

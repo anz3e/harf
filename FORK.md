@@ -53,6 +53,9 @@ Paths are relative to the repo root.
 | `utils/SpacebarModes.kt`, `Settings.java`, `SettingsValues.java`, `Typing.kt` | space swipe can't switch language; stored choice moves to hold | hold already does it |
 | `MainKeyboardView.java`, theme files | space bar arrows removed | |
 | `PredictiveText.kt`, `SettingsNavigator.kt` | new `harfYourWords` and `harfAdvanced` pages | the page had 18 rows |
+| `utils/TapMap.kt`, `TapLearner.kt`, `TapMapDialog.kt` | spread per key, shadow score, drawn as blobs | a single average hid the scatter |
+| `LanguageModel.kt`, `LanguageModelFacilitator.kt` | tap positions are moved by the map before autocorrect sees them, once it has proved better | no model retraining |
+| `PointerTracker.java`, `InputLogic.java`, `UndoRedoActions.kt` | landing point for slid taps; learned words are held until they stay | the crossover point was recorded; deleted words were counted |
 
 ### Added in 0.37-urdu8
 

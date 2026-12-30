@@ -347,7 +347,8 @@ class Run:
                 raise Fail(f"no {row!r} on {title}: {self.labels(self.app_nodes())}")
             seen.update(self.labels(self.app_nodes()))
         for row in gone:
-            if any(l.strip().startswith(row) for l in seen):
+            # A row reads "Title" or "Title. Subtitle"; another row's subtitle may name it
+            if any(l.strip() == row or l.strip().startswith(row + ".") for l in seen):
                 raise Fail(f"{row!r} is still on {title}")
         return f"rows found: {list(wanted)}"
 

@@ -8,6 +8,7 @@ val UndoAction = Action(
     icon = R.drawable.undo,
     name = R.string.action_undo_title,
     simplePressImpl = { manager, _ ->
+        org.futo.inputmethod.latin.TapLearner.removedText()
         manager.sendKeyEvent(KeyEvent.KEYCODE_Z, KeyEvent.META_CTRL_ON)
     },
     windowImpl = null,

@@ -246,7 +246,7 @@ public final class InputLogic {
      */
     public void startInput(final String combiningSpec, final SettingsValues settingsValues) {
         endCursorDrag();
-        TapLearner.newInput();
+        TapLearner.newInput(mImeHelper.getContext());
         mEnteredText = null;
         mIsPickingEmojis = false;
         mWordBeingCorrectedByCursor = null;
@@ -339,7 +339,7 @@ public final class InputLogic {
      */
     public void finishInput() {
         rememberCommittedEmail();
-        TapLearner.save(mImeHelper.getContext());
+        TapLearner.finished(mImeHelper.getContext());
         resetInput();
         clearRememberedSuggestedWords();
     }
@@ -1645,6 +1645,12 @@ public final class InputLogic {
 
         final boolean deleteWholeWords = event.isKeyRepeat()
                 && inputTransaction.mSettingsValues.mBackspaceModeHold == Settings.BACKSPACE_MODE_WORDS;
+
+        // Harf: deleting into text already typed, or re-editing a word, so learn nothing from it
+        if (!mWordComposer.isComposingWord() || mWordComposer.isResumed()
+                || mConnection.hasSelection()) {
+            TapLearner.removedText();
+        }
 
         if (mWordComposer.isComposingWord() && !mConnection.hasSelection()) {
             if (mWordComposer.isBatchMode()) {
@@ -3007,7 +3013,9 @@ public final class InputLogic {
         // Harf: where the taps landed, now that the word meant is known
         TapLearner.committed(mImeHelper.getContext(), chosenWord, mWordComposer,
                 !settingsValues.mInputAttributes.mIsPasswordField
-                        && !settingsValues.mInputAttributes.mNoLearning);
+                        && !settingsValues.mInputAttributes.mNoLearning,
+                commitType == LastComposedWord.COMMIT_TYPE_DECIDED_WORD
+                        && !chosenWord.equalsIgnoreCase(mWordComposer.getTypedWord()));
         final SuggestedWords suggestedWords = mSuggestedWords;
         // TODO: Locale should be determined based on context and the text given.
         final Locale locale = getDictionaryFacilitatorLocale();

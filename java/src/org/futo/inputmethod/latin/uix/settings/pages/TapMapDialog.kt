@@ -22,6 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -36,12 +39,18 @@ import org.futo.inputmethod.latin.utils.TapMap
 
 private val ROWS = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
 
-/** The letter keys, each shaded by how often it was tapped, with a dot where the taps land. */
+/** How far out a blob reaches, in standard deviations. Most taps fall within this. */
+private const val BLOB_REACH = 2f
+
+/**
+ * The letter keys, each with a fading blob where its taps land: as wide as they scatter, and
+ * stronger the more taps there are. The dot is their average.
+ */
 @Composable
 private fun TapPicture(map: TapMap) {
     val key = MaterialTheme.colorScheme.surfaceVariant
     val heat = MaterialTheme.colorScheme.primary
-    val dot = MaterialTheme.colorScheme.error
+    val dot = MaterialTheme.colorScheme.onSurface
     val label = MaterialTheme.colorScheme.onSurfaceVariant
     val most = map.keys.values.maxOfOrNull { it.count } ?: 0
 
@@ -54,26 +63,51 @@ private fun TapPicture(map: TapMap) {
             textSize = width * 0.45f
             textAlign = android.graphics.Paint.Align.CENTER
         }
-        ROWS.forEachIndexed { row, letters ->
-            val left = (size.width - letters.length * width) / 2
-            letters.forEachIndexed { column, letter ->
-                val corner = Offset(left + column * width + 2f, row * height + 2f)
-                val box = Size(width - 4f, height - 4f)
-                val round = CornerRadius(width * 0.15f)
-                drawRoundRect(key, corner, box, round)
-                val offset = map.keys[letter.code]
-                if (offset != null && most > 0) {
-                    drawRoundRect(heat.copy(alpha = 0.45f * offset.count / most), corner, box, round)
+        fun cornerOf(row: Int, column: Int) = Offset(
+            (size.width - ROWS[row].length * width) / 2 + column * width + 2f, row * height + 2f)
+        val box = Size(width - 4f, height - 4f)
+        val round = CornerRadius(width * 0.15f)
+
+        fun eachKey(block: (Char, Offset) -> Unit) = ROWS.forEachIndexed { row, letters ->
+            letters.forEachIndexed { column, letter -> block(letter, cornerOf(row, column)) }
+        }
+
+        // Keys first, then the blobs over them, so one can spill onto its neighbours
+        eachKey { _, corner -> drawRoundRect(key, corner, box, round) }
+        clipRect {
+            eachKey { letter, corner ->
+                val offset = map.keys[letter.code] ?: return@eachKey
+                if (most <= 0) return@eachKey
+                val (spreadX, spreadY) = map.spread(letter.code)
+                val at = Offset(
+                    corner.x + box.width / 2 + offset.x.coerceIn(-0.5f, 0.5f) * width,
+                    corner.y + box.height / 2 + offset.y.coerceIn(-0.5f, 0.5f) * height)
+                val radiusX = spreadX * BLOB_REACH * width
+                val radiusY = spreadY * BLOB_REACH * height
+                val strength = 0.25f + 0.45f * offset.count / most
+                withTransform({
+                    translate(at.x, at.y)
+                    scale(radiusX, radiusY, pivot = Offset.Zero)
+                }) {
+                    drawCircle(
+                        Brush.radialGradient(
+                            0f to heat.copy(alpha = strength),
+                            0.5f to heat.copy(alpha = strength * 0.55f),
+                            1f to heat.copy(alpha = 0f),
+                            center = Offset.Zero,
+                            radius = 1f
+                        ),
+                        radius = 1f,
+                        center = Offset.Zero
+                    )
                 }
-                val centre = Offset(corner.x + box.width / 2, corner.y + box.height / 2)
-                drawContext.canvas.nativeCanvas.drawText(
-                    letter.toString(), centre.x, centre.y - height * 0.12f, paint)
-                if (offset != null) {
-                    drawCircle(dot, width * 0.08f, Offset(
-                        centre.x + offset.x.coerceIn(-0.5f, 0.5f) * width,
-                        centre.y + offset.y.coerceIn(-0.5f, 0.5f) * height))
-                }
+                drawCircle(dot, width * 0.05f, at)
             }
+        }
+        eachKey { letter, corner ->
+            drawContext.canvas.nativeCanvas.drawText(
+                letter.toString(), corner.x + box.width / 2,
+                corner.y + box.height / 2 - height * 0.12f, paint)
         }
     }
 }
@@ -109,6 +143,11 @@ private fun TapMapDialog(onClose: () -> Unit) {
                     }
                 }
                 TapPicture(map)
+                if (map.total > 0) {
+                    Text(stringResource(
+                        if (map.helping) R.string.harf_taps_helping
+                        else R.string.harf_taps_watching))
+                }
                 Text(
                     if (map.total == 0) stringResource(R.string.harf_taps_none)
                     else stringResource(R.string.harf_taps_count, map.total)

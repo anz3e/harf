@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 import org.futo.inputmethod.engine.general.OnGetSuggestedWordsCallbackWithInputStyle
 import org.futo.inputmethod.keyboard.Keyboard
 import org.futo.inputmethod.keyboard.KeyboardSwitcher
+import org.futo.inputmethod.latin.TapLearner
 import org.futo.inputmethod.latin.ContactNames
 import org.futo.inputmethod.latin.BinaryDictionary
 import org.futo.inputmethod.latin.BuildConfig
@@ -201,6 +202,8 @@ public class LanguageModelFacilitator(
 
         val autocorrectThreshold = context.getSetting(AutocorrectThresholdSetting)
 
+        val adjustTaps = TapLearner.adjuster(context, keyboard)
+
         try {
             return languageModel?.getSuggestions(
                 values.composedData,
@@ -208,7 +211,8 @@ public class LanguageModelFacilitator(
                 proximityInfoHandle,
                 autocorrectThreshold,
                 userDictionary.getWords(listOf(locale)).map { it.word },
-                arrayOf()
+                arrayOf(),
+                adjustTaps
             )
         }catch (e: ModelLoadingException) {
             withContext(Dispatchers.Main) {

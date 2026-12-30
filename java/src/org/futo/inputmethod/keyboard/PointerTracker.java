@@ -36,6 +36,7 @@ import org.futo.inputmethod.keyboard.internal.KeyboardState;
 import org.futo.inputmethod.keyboard.internal.PointerTrackerQueue;
 import org.futo.inputmethod.keyboard.internal.TimerProxy;
 import org.futo.inputmethod.keyboard.internal.TypingTimeRecorder;
+import org.futo.inputmethod.latin.TapLearner;
 import org.futo.inputmethod.latin.R;
 import org.futo.inputmethod.latin.common.Constants;
 import org.futo.inputmethod.latin.common.CoordinateUtils;
@@ -1441,6 +1442,11 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
 
         final int code = key.getCode();
+        // Harf: a finger that slid here aimed where it came down, see TapLearner
+        if (Character.isLetter(code) && !key.isOnKey(mStartX, mStartY)) {
+            TapLearner.landed(code, mKeyDetector.getTouchX(x), mKeyDetector.getTouchY(y),
+                    mKeyDetector.getTouchX(mStartX), mKeyDetector.getTouchY(mStartY));
+        }
         callListenerOnCodeInput(key, code, x, y, eventTime, false /* isKeyRepeat */);
         callListenerOnRelease(key, code, false /* withSliding */);
     }

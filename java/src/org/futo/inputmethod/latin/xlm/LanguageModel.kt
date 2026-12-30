@@ -335,7 +335,8 @@ class LanguageModel(
         proximityInfoHandle: Long,
         autocorrectThreshold: Float,
         personalDictionary: List<String>,
-        bannedWords: Array<String>
+        bannedWords: Array<String>,
+        adjustTaps: ((String, IntArray, IntArray) -> Unit)? = null,
     ): ArrayList<SuggestedWordInfo>? = withContext(LanguageModelScope) {
         if(!loadModelIfNeeded()) return@withContext null
         if(composedData.mIsBatchMode) return@withContext null
@@ -346,6 +347,9 @@ class LanguageModel(
         context = safeguardContext(context)
 
         context = addPersonalDictionary(context, personalDictionary)
+
+        // Harf: tap positions as this person means them, see TapLearner
+        adjustTaps?.invoke(composeInfo.partialWord, composeInfo.xCoords, composeInfo.yCoords)
 
         return@withContext getSuggestionsInternal(proximityInfoHandle, context, composeInfo, autocorrectThreshold, bannedWords)
     }
