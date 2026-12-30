@@ -368,7 +368,6 @@ private class VoiceInputActionWindow(
         val index = VoiceLanguageRouter.indexOfScriptLocale(
             locales.map { it.language }, detected?.toWhisperString())
         val locale = locales.getOrNull(index) ?: return false
-        Log.i("HarfVoiceScript", "locales=$locales detected=$detected setting=${context.getSetting(URDU_VOICE_SCRIPT)} picked=$locale script=${locale.script}")
         return VoiceLanguageRouter.writesRomanUrdu(
             language = locale.language,
             script = locale.script,
@@ -497,14 +496,8 @@ val VoiceInputAction = Action(icon = R.drawable.mic_fill,
     windowImpl = { manager, persistentState ->
         val locales = manager.getActiveLocales()
 
-        val testWhisper = java.io.File(manager.getContext().filesDir, "harf_test_whisper.bin")
-        val model = if (testWhisper.exists()) {
-            org.futo.voiceinput.shared.types.ModelFileFile(R.string.settings_external_model_name, testWhisper)
-        } else {
-            ResourceHelper.tryFindingVoiceInputModelForLocale(manager.getContext(), locales.firstOrNull() ?: Locale.ROOT)
-        }
-        val live = if (testWhisper.exists()) null else findLiveChoice(manager.getContext(), locales)
-        Log.i("HarfVoiceScript", "window: locales=$locales engine=${if (live == null) "whisper" else "live " + live.code}")
+        val model = ResourceHelper.tryFindingVoiceInputModelForLocale(manager.getContext(), locales.firstOrNull() ?: Locale.ROOT)
+        val live = findLiveChoice(manager.getContext(), locales)
 
         if(model == null && live == null) {
             VoiceInputNoModelWindow(locales.firstOrNull() ?: Locale.ROOT)

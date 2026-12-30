@@ -759,120 +759,6 @@ class Run:
         return "; ".join(line.split("HarfTinyAsr:")[-1].strip()
                          for line in log.splitlines() if "HarfTinyAsr" in line)[-400:]
 
-    # Which script voice typing writes (a recording is played in place of the microphone)
-
-    def add_roman_urdu(self):
-        self.open_settings("addLanguage")
-        self.d.shell("input text urdu")
-        self.d.wait(3)
-        self.d.shell("input keyevent BACK")
-        self.d.wait(2)
-        seen = self.labels(self.app_nodes())
-        for _ in range(2):
-            found = [n for n in self.app_nodes()
-                     if n.label == "Urdu (Latin)" and not n.cls.endswith("EditText")]
-            if not found:
-                break
-            self.d.tap(*found[-1].center)
-            self.d.wait(3)
-        nodes = sorted(self.app_nodes(), key=lambda n: n.bounds[1])
-        titles = [i for i, n in enumerate(nodes) if re.search("layout", n.label, re.I)]
-        if titles and titles[-1] + 1 < len(nodes):
-            self.d.tap(*nodes[titles[-1] + 1].center)
-            self.d.wait(3)
-        self.shot("languages with roman urdu")
-        after = self.labels(self.app_nodes())[:14]
-        self.open_settings("languages")
-        return f"search showed {seen[:12]}; then {after}; languages: {self.labels(self.app_nodes())[:14]}"
-
-    def hold_space_to(self, want):
-        """Holds space and slides up to the language whose label passes want()."""
-        self.reset()
-        self.d.wait(2)
-        x, y = key_position(" ", self.kb.rect, self.kb.rows)
-        self.d.pointer("DOWN", x, y)
-        up = 0
-        rows, hits = [], []
-        try:
-            self.d.wait(1.5)
-            nodes = [n for n in self.d.dump() if n.package == PACKAGE and n.label]
-            strip = ("Open Action Bar", "Debug Info", "Language switch key", "Incognito", "Undo",
-                     "Redo", "Text Editor", "Voice Input", "Try typing here\u2026")
-            rows = [n for n in nodes if n.label not in strip and len(n.label) > 2]
-            hits = [n for n in rows if want(n.label.strip())]
-            if hits:
-                bottom = max(n.center[1] for n in rows)
-                up = bottom - hits[0].center[1]
-                if up > 0:
-                    up += 25
-                    self.d.pointer("MOVE", x, y - up // 2)
-                    self.d.wait(0.3)
-                    self.d.pointer("MOVE", x, y - up)
-                    self.d.wait(0.7)
-                    self.shot("space popup")
-        finally:
-            self.d.pointer("UP", x, y - up)
-        self.d.wait(2)
-        if not hits:
-            raise Skip(f"no such language on the space popup: {[(n.label, n.center) for n in rows]}")
-
-    def say(self, label):
-        self.reset()
-        self.d.wait(2)
-        self.d.adb("logcat", "-b", "main", "-c", check=False)
-        mics = [n for n in self.d.dump()
-                if n.package == PACKAGE and re.search(r"voice input", n.label or "", re.I)]
-        if not mics:
-            raise Skip("no voice input button")
-        self.d.tap(*mics[0].center)
-        self.d.wait(30)
-        self.shot(f"said {label}")
-        text = self.field()
-        log = self.d.adb("logcat", "-d", "-s", "HarfVoiceScript:*", "HarfTinyAsr:*", check=False)
-        lines = [l.split(": ", 1)[-1] for l in log.splitlines() if "HarfVoiceScript" in l or "HarfTinyAsr" in l]
-        urdu = sum(1 for c in text if "\u0600" <= c <= "\u06ff")
-        latin = sum(1 for c in text if c.isascii() and c.isalpha())
-        first = [l for l in lines if l.startswith("window:")][:1] + [l for l in lines if l.startswith("locales=")][-1:]
-        return f"urdu letters {urdu}, latin letters {latin}, field: {text[:120]!r}; {first}"
-
-    def voice_script(self):
-        self.d.adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO", check=False)
-        self.d.adb("push", os.path.join(os.path.dirname(__file__), "urdu-sample.f32"), "/data/local/tmp/a.f32", check=False)
-        self.d.shell(f"run-as {PACKAGE} cp /data/local/tmp/a.f32 files/harf_test_audio.f32")
-        arab = lambda l: l == "\u0627\u0631\u062f\u0648" or l == "Urdu"
-        roman = lambda l: bool(re.search(r"latin|roman", l, re.I)) and "kurd" not in l.lower()
-
-        def choose_roman():
-            self.tap_settings(r"^Voice typing", r"^Urdu$")
-            node = [n for n in self.d.dump() if n.package == PACKAGE and n.label.strip() == "Roman Urdu"]
-            if not node:
-                raise Skip(f"no Roman Urdu choice: {self.labels(self.app_nodes())}")
-            self.d.tap(*node[-1].center)
-            self.d.wait(2)
-            self.shot("setting roman")
-            return f"{self.labels(self.app_nodes())[:12]}"
-
-        self.check("Set 'Urdu speech on other keyboards' to Roman Urdu", choose_roman)
-
-        def script(want, keyboard, urdu_script):
-            self.hold_space_to(want)
-            out = self.say(keyboard)
-            urdu, latin = (int(x) for x in re.findall(r"letters (\d+)", out)[:2])
-            if urdu + latin == 0:
-                raise Skip(f"nothing was written: {out}")
-            if (urdu > latin) != urdu_script:
-                raise Fail(f"wrong script on the {keyboard}: {out}")
-            return out
-
-        for engine in ("live", "whisper"):
-            if engine == "whisper":
-                self.d.shell(f"run-as {PACKAGE} sh -c 'cp /data/local/tmp/w.bin files/harf_test_whisper.bin'")
-            self.check(f"{engine}, Urdu keyboard writes Urdu script",
-                       lambda: script(arab, "Urdu keyboard", True))
-            self.check(f"{engine}, Roman Urdu keyboard writes Roman",
-                       lambda: script(roman, "Roman Urdu keyboard", False))
-        self.d.shell(f"run-as {PACKAGE} rm files/harf_test_whisper.bin")
-
     # Crashes
 
     def no_crash(self):
@@ -948,8 +834,6 @@ class Run:
                 "voiceInput", "Voice typing", ("Spoken commands",)))
             self.check("New: space bar swipe cannot switch language", self.space_swipe_choices)
             self.check("New: hold space to change language", self.space_languages)
-            self.check("Add Urdu (Latin)", self.add_roman_urdu)
-            self.voice_script()
             self.check("New: turn a language off", self.language_off)
             self.check("New: live voice languages page", self.live_voice_page)
             self.check("New: live voice loads and takes audio", self.live_voice)

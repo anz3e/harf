@@ -343,27 +343,6 @@ class AudioRecognizer(
         return out
     }
 
-    /** Test build only: a recording played in place of the microphone. */
-    private var testAudio: FloatArray? = null
-    private var testAt = 0
-
-    private fun loadTestAudio() {
-        testAt = 0
-        val file = java.io.File(context.filesDir, "harf_test_audio.f32")
-        testAudio = if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 && file.exists()) {
-            val bytes = java.nio.ByteBuffer.wrap(file.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
-            FloatArray(bytes.remaining()).also { bytes.get(it) }
-        } else null
-    }
-
-    private fun useTestAudio(samples: ShortArray, count: Int) {
-        val audio = testAudio ?: return
-        for (i in 0 until count) {
-            samples[i] = if (testAt < audio.size) (audio[testAt] * Short.MAX_VALUE).toInt().toShort() else 0
-            testAt++
-        }
-    }
-
     private fun addSamples(samples: ShortArray, count: Int) {
         val floats = FloatArray(count) { samples[it].toFloat() / Short.MAX_VALUE.toFloat() }
         floatSamples.put(floats)
@@ -406,7 +385,6 @@ class AudioRecognizer(
             yield()
             val nRead = recorder.read(samples, 0, 1600, AudioRecord.READ_BLOCKING)
             if (nRead <= 0) break
-            useTestAudio(samples, nRead)
             yield()
 
             var isRunningOutOfSpace = (floatSamples.remaining() < nRead.coerceAtLeast(1600)) && !expandSpaceIfAllowed()
@@ -500,7 +478,6 @@ class AudioRecognizer(
                     samples, 0, 1600, AudioRecord.READ_NON_BLOCKING
                 )
                 if (nRead2 > 0) {
-                    useTestAudio(samples, nRead2)
                     if (floatSamples.remaining() < nRead2 && !expandSpaceIfAllowed()) {
                         yield()
                         withContext(Dispatchers.Main) {
@@ -575,7 +552,6 @@ class AudioRecognizer(
     }
 
     private fun startRecording() {
-        loadTestAudio()
         val device = try {
             createRecorderAndJob(settings.recordingConfiguration.preferBluetoothMic)
         } catch (e: SecurityException) {
