@@ -31,6 +31,7 @@ import org.futo.inputmethod.latin.InputAttributes;
 import org.futo.inputmethod.latin.R;
 import org.futo.inputmethod.latin.common.StringUtils;
 import org.futo.inputmethod.latin.uix.PreferenceUtils;
+import org.futo.inputmethod.latin.utils.SpacebarModes;
 import org.futo.inputmethod.latin.utils.AdditionalSubtypeUtils;
 import org.futo.inputmethod.latin.utils.ResourceUtils;
 import org.futo.inputmethod.latin.utils.RunInLocale;
@@ -201,6 +202,20 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
         mPrefs = PreferenceUtils.INSTANCE.getDefaultSharedPreferences(context);
         mPrefs.registerOnSharedPreferenceChangeListener(this);
         upgradeAutocorrectionSettings(mPrefs, mRes);
+        upgradeSpacebarSettings(mPrefs);
+    }
+
+    private void upgradeSpacebarSettings(final SharedPreferences prefs) {
+        final int legacy = prefs.getInt(PREF_SPACEBAR_MODE_LEGACY, SPACEBAR_MODE_SWIPE_CURSOR_LEGACY);
+        final int swipe = prefs.getInt(PREF_SPACEBAR_SWIPE_MODE,
+                legacy == SPACEBAR_MODE_SWIPE_LANGUAGE_LEGACY ? SPACEBAR_MODE_LANGUAGE : SPACEBAR_MODE_CURSOR);
+        final kotlin.Pair<Integer, Integer> upgraded = SpacebarModes.INSTANCE.upgrade(swipe);
+        if (upgraded != null) {
+            prefs.edit()
+                    .putInt(PREF_SPACEBAR_SWIPE_MODE, upgraded.getFirst())
+                    .putInt(PREF_SPACEBAR_HOLD_MODE, upgraded.getSecond())
+                    .apply();
+        }
     }
 
     public void onDestroy() {

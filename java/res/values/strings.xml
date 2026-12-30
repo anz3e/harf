@@ -37,7 +37,7 @@
     <string name="abbreviation_unit_milliseconds"><xliff:g id="MILLISECONDS">%s</xliff:g>ms</string>
 
     <!-- Option name for enabling the use by the keyboards of sent/received messages, e-mail and typing history to improve suggestion accuracy [CHAR LIMIT=25] -->
-    <string name="use_personalized_dicts">Personalized suggestions</string>
+    <string name="use_personalized_dicts">Personalised suggestions</string>
 
     <!-- Option name for enabling or disabling the double-space period feature that lets double tap on spacebar insert a period followed by a space [CHAR LIMIT=30] -->
     <string name="use_double_space_period">Double-space period</string>
@@ -45,7 +45,7 @@
     <string name="use_double_space_period_summary">Double tap on spacebar inserts a period followed by a space</string>
 
     <!-- Option to enable auto capitalization of sentences -->
-    <string name="auto_cap">Auto-capitalization</string>
+    <string name="auto_cap">Capitalise sentences</string>
     <!-- Description for option to enable auto capitalization of sentences -->
     <string name="auto_cap_summary">Capitalize the first word of each sentence</string>
 
@@ -53,9 +53,9 @@
     <string name="edit_personal_dictionary">Personal dictionary</string>
 
     <!-- Option to enable showing suggestions -->
-    <string name="prefs_show_suggestions">Show correction suggestions</string>
+    <string name="prefs_show_suggestions">Word suggestions</string>
     <!-- Description for show suggestions -->
-    <string name="prefs_show_suggestions_summary">Display suggested words while typing</string>
+    <string name="prefs_show_suggestions_summary">Words above the keys as you type</string>
 
     <!-- Option to block potentially offensive words to be shown [CHAR_LIMIT=30] -->
     <string name="prefs_block_potentially_offensive_title">Block offensive words</string>
@@ -71,7 +71,7 @@
     <!-- Option to enable auto correction [CHAR LIMIT=20]-->
     <string name="auto_correction">Auto-correction</string>
     <!-- Description for auto correction [CHAR LIMIT=65 (two lines) or 30 (fits on one line, preferable)] -->
-    <string name="auto_correction_summary">Spacebar and punctuation automatically correct mistyped words</string>
+    <string name="auto_correction_summary">Fixes typos on space or punctuation</string>
     <!-- Search tags for the setting -->
     <string name="auto_correction_tags">autocorrect</string>
 

@@ -327,12 +327,45 @@ class Run:
         return f"field: {self.field()!r}, strip: {self.labels(items)}"
 
     def tap_map(self):
-        self.tap_settings(r"^Suggestions? (&|and) correction", r"^Where your taps land")
+        self.tap_settings(r"^Suggestions? (&|and) correction", r"^Advanced", r"^Where your taps land")
         labels = self.labels(self.app_nodes())
         self.shot("where your taps land")
         if not any(l.strip() == "Cover" for l in labels):
             raise Fail(f"the popup did not open: {labels[:25]}")
         return f"popup: {labels[:12]}"
+
+    def page_rows(self, route, title, wanted, gone=()):
+        """Opens a settings page, checks it has each wanted row and none of the gone ones."""
+        self.open_settings(route)
+        seen = set(self.labels(self.app_nodes()))
+        # Still on settings home, or somewhere else altogether
+        if "Payment" in seen or not any(l.strip().startswith(title) for l in seen):
+            raise Skip(f"the {title} page did not open: {sorted(seen)[:10]}")
+        self.shot(f"{route} page")
+        for row in wanted:
+            if not self.scroll_to("^" + re.escape(row)):
+                raise Fail(f"no {row!r} on {title}: {self.labels(self.app_nodes())}")
+            seen.update(self.labels(self.app_nodes()))
+        for row in gone:
+            if any(l.strip().startswith(row) for l in seen):
+                raise Fail(f"{row!r} is still on {title}")
+        return f"rows found: {list(wanted)}"
+
+    def space_swipe_choices(self):
+        self.open_settings("keys")
+        value = self.scroll_to(r"^Move cursor")
+        if not value:
+            raise Skip(f"no space bar swipe setting: {self.labels(self.app_nodes())[:10]}")
+        self.d.tap(*value.center)
+        self.d.wait(2)
+        nodes = [n for n in self.d.dump() if n.package == PACKAGE and n.label]
+        self.shot("space bar swipe choices")
+        if not any(n.label.strip() == "Off" for n in nodes):
+            raise Skip(f"the choices did not open: {self.labels(nodes)[:15]}")
+        # The hold setting below may still show "Switch language"; a second one is the old choice.
+        if sum(n.label.strip() == "Switch language" for n in nodes) > 1:
+            raise Fail("swiping can still be set to switch language")
+        return f"choices: {self.labels(nodes)[:15]}"
 
     # Themes, emoji words and languages
 
@@ -780,6 +813,23 @@ class Run:
                                 ("Corrections you undo", "harfUndone")):
                 self.check(f"New: {name}",
                            lambda n=name, r=route: self.settings_screen(n, [], r))
+            self.check("New: tidier Suggestions & correction page", lambda: self.page_rows(
+                "predictiveText", "Suggestions",
+                ("Auto-correction", "Capitalise sentences", "Add spaces for me",
+                 "Word suggestions", "Extras", "Your words", "Advanced"),
+                gone=("Where your taps land", "Personal dictionary", "Suggestion bar")))
+            self.check("New: Extras page", lambda: self.page_rows(
+                "harfSuggestions", "Extras",
+                ("Dates", "Time", "Maths", "Contact names", "Emoji words")))
+            self.check("New: Your words page", lambda: self.page_rows(
+                "harfYourWords", "Your words",
+                ("Personal dictionary", "Blocked words", "Corrections you undo",
+                 "Personalised suggestions", "Learn from chat export")))
+            self.check("New: Advanced page", lambda: self.page_rows(
+                "harfAdvanced", "Advanced",
+                ("Suggestion bar", "Animate suggestions", "Autofill in the bar",
+                 "Smart suggestions", "Smart key detection", "Where your taps land")))
+            self.check("New: space bar swipe cannot switch language", self.space_swipe_choices)
             self.check("New: hold space to change language", self.space_languages)
             self.check("New: turn a language off", self.language_off)
             self.check("New: live voice languages page", self.live_voice_page)

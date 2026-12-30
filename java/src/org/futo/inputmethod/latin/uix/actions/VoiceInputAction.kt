@@ -134,7 +134,6 @@ class VoiceInputPersistentState(val manager: KeyboardManagerForAction) : Persist
     }
 }
 
-private val OTHER_ARABIC_SCRIPT_LANGUAGES = setOf("ar", "fa", "ps", "sd", "ug", "ckb", "ks", "pa")
 
 /**
  * With English and Urdu both on the keyboard, each dictation is written by the model for the
@@ -354,9 +353,9 @@ private class VoiceInputActionWindow(
     }
 
     /**
-     * The multilingual Whisper model writes Urdu speech in Urdu script. The voice setting says
-     * whether to keep it that way, always turn it into Roman Urdu, or go by the keyboard layout
-     * (Roman Urdu on the Latin Urdu one).
+     * The multilingual Whisper model writes Urdu speech in Urdu script. An Urdu keyboard says by
+     * itself whether to keep it that way (Roman Urdu on the Latin one); on other keyboards the
+     * voice setting does.
      */
     private fun isRomanUrdu(text: String): Boolean {
         // English speech was written in English, there is nothing to turn into Roman Urdu.
@@ -367,13 +366,12 @@ private class VoiceInputActionWindow(
         val index = VoiceLanguageRouter.indexOfScriptLocale(
             locales.map { it.language }, detected?.toWhisperString())
         val locale = locales.getOrNull(index) ?: return false
-        return when (context.getSetting(URDU_VOICE_SCRIPT)) {
-            UrduVoiceScript.Urdu.id -> false
-            // Leave Arabic, Persian and the other languages that share the script alone.
-            UrduVoiceScript.Roman.id -> locale.language !in OTHER_ARABIC_SCRIPT_LANGUAGES &&
-                text.any { it in '\u0600'..'\u06FF' }
-            else -> locale.language == "ur" && locale.script == "Latn"
-        }
+        return VoiceLanguageRouter.writesRomanUrdu(
+            language = locale.language,
+            script = locale.script,
+            romanElsewhere = context.getSetting(URDU_VOICE_SCRIPT) == UrduVoiceScript.Roman.id,
+            hasUrduLetters = text.any { it in '\u0600'..'\u06FF' },
+        )
     }
 
     /** Partial results change many times a second, so they use the quick word table. */

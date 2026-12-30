@@ -48,7 +48,4 @@ data class AdvancedThemeOptions(
 
     /** Harf: make keys taller so the gap between rows matches the gap between keys */
     val tightRows: Boolean = false,
-
-    /** Harf: small arrows at both ends of the spacebar, when there is a language to show on it */
-    val spacebarArrows: Boolean = false,
 )

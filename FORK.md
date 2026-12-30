@@ -44,6 +44,16 @@ Paths are relative to the repo root.
 | `.github/workflows/release.yml` | builds a signed `assembleUnstableRelease` APK on a `v*` tag and publishes it as a GitHub release; signing comes only from repository secrets | automatic releases without the PC |
 | `java/src/.../credits/ThirdPartyList.kt`, `License.kt` | adds a "FUTO Swipe" entry ("Swipe typing powered by FUTO Swipe") at the top of Credits, showing the full FUTO Model Weights License 1.0 read from `java/assets/futo-swipe/LICENSE.md` | the swipe weights' license requires a visible notice to end users before the app is shared; keep it if you touch Credits |
 
+### Changed in 0.37-urdu9
+
+| File | Change | Why |
+|---|---|---|
+| `latin/xlm/UserRomanSpellings.kt`, `utils/RomanAccents.kt` | accented words in the user's dictionary are used for voice | they were skipped |
+| `utils/VoiceLanguageRouter.kt`, `VoiceInputAction.kt`, `VoiceInput.kt` | an Urdu keyboard decides the script; the setting is for other keyboards | the setting overrode the keyboard |
+| `utils/SpacebarModes.kt`, `Settings.java`, `SettingsValues.java`, `Typing.kt` | space swipe can't switch language; stored choice moves to hold | hold already does it |
+| `MainKeyboardView.java`, theme files | space bar arrows removed | |
+| `PredictiveText.kt`, `SettingsNavigator.kt` | new `harfYourWords` and `harfAdvanced` pages | the page had 18 rows |
+
 ### Added in 0.37-urdu8
 
 | File | Change | Why |

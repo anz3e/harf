@@ -77,4 +77,22 @@ object VoiceLanguageRouter {
      */
     fun indexOfScriptLocale(languages: List<String>, detected: String?): Int =
         languages.indexOf(detected).takeIf { detected != null && it >= 0 } ?: 0
+
+    /** Languages that share the Urdu script and must never be turned into Roman Urdu. */
+    private val otherArabicScript = setOf("ar", "fa", "ps", "sd", "ug", "ckb", "ks", "pa")
+
+    /**
+     * Whether voice writes Roman Urdu. An Urdu keyboard decides by itself: Latin letters on the
+     * Latin one, Urdu script on the other. [romanElsewhere], the voice setting, only speaks for
+     * keyboards of other languages.
+     */
+    fun writesRomanUrdu(
+        language: String,
+        script: String,
+        romanElsewhere: Boolean,
+        hasUrduLetters: Boolean,
+    ): Boolean = when {
+        language == "ur" -> script == "Latn"
+        else -> romanElsewhere && language !in otherArabicScript && hasUrduLetters
+    }
 }

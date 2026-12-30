@@ -19,6 +19,6 @@
     <string name="harf_emoji_words_remove_word">Remove \"%1$s\"</string>
 
     <string name="harf_contact_names_title">Contact names</string>
-    <string name="harf_contact_names_subtitle">Suggest the names in your contacts. They are read on this phone only and never leave it.</string>
+    <string name="harf_contact_names_subtitle">Read on this phone only, never sent anywhere</string>
     <string name="harf_contact_names_blocked">To use this, allow Contacts for harf in Android\'s app settings, then switch it on here.</string>
 </resources>

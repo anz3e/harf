@@ -124,19 +124,20 @@ val VoiceInputMenu = UserSettingsMenu(
         ) {
             val script = useDataStore(URDU_VOICE_SCRIPT)
             val res = LocalResources.current
-            val options = UrduVoiceScript.entries.toList()
+            // An Urdu keyboard picks its own script; this is for the other keyboards, where
+            // "follow keyboard" and "Urdu" come to the same thing.
+            val options = listOf(UrduVoiceScript.Urdu, UrduVoiceScript.Roman)
 
             DropDownPickerSettingItem(
                 stringResource(R.string.voice_input_settings_urdu_script),
                 options,
-                options.find { it.id == script.value } ?: UrduVoiceScript.FollowKeyboard,
+                options.find { it.id == script.value } ?: UrduVoiceScript.Urdu,
                 { script.setValue(it.id) },
                 {
-                    res.getString(when (it) {
-                        UrduVoiceScript.FollowKeyboard -> R.string.voice_input_settings_urdu_script_keyboard
-                        UrduVoiceScript.Urdu -> R.string.voice_input_settings_urdu_script_urdu
-                        UrduVoiceScript.Roman -> R.string.voice_input_settings_urdu_script_roman
-                    })
+                    res.getString(
+                        if (it == UrduVoiceScript.Roman) R.string.voice_input_settings_urdu_script_roman
+                        else R.string.voice_input_settings_urdu_script_urdu
+                    )
                 }
             )
         }.copy(

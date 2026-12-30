@@ -96,4 +96,22 @@ class VoiceLanguageRouterTest {
         assertEquals(0, VoiceLanguageRouter.indexOfScriptLocale(listOf("en", "ur"), null))
         assertEquals(0, VoiceLanguageRouter.indexOfScriptLocale(listOf("en", "ar"), "ur"))
     }
+
+    @Test
+    fun anUrduKeyboardDecidesItsOwnScript() {
+        fun roman(language: String, script: String, setting: Boolean, urdu: Boolean = true) =
+            VoiceLanguageRouter.writesRomanUrdu(language, script, setting, urdu)
+        // Whatever the voice setting says
+        for (setting in listOf(false, true)) {
+            assertFalse(roman("ur", "", setting))
+            assertFalse(roman("ur", "Arab", setting))
+            assertTrue(roman("ur", "Latn", setting))
+        }
+        // Other keyboards go by the setting
+        assertFalse(roman("en", "", false))
+        assertTrue(roman("en", "", true))
+        assertFalse(roman("en", "", true, urdu = false))
+        assertFalse(roman("ar", "", true))
+        assertFalse(roman("fa", "", true))
+    }
 }

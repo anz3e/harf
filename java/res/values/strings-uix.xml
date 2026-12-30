@@ -347,7 +347,7 @@
     <string name="language_settings_other_options">Other options</string>
     <string name="language_settings_import_resource_from_file">Add a file from this phone</string>
     <string name="language_settings_learn_typing_style">Learn from chat export</string>
-    <string name="language_settings_learn_typing_style_subtitle">Train predictions offline from WhatsApp, Telegram, Discord, or text files</string>
+    <string name="language_settings_learn_typing_style_subtitle">From WhatsApp, Telegram, Discord or text files, offline</string>
     <string name="language_settings_explore_voice_input_models_online">Get voice typing files</string>
     <string name="language_settings_explore_dictionaries_online">Get spelling words</string>
     <string name="language_settings_explore_transformers_online">Get smart suggestions</string>
@@ -475,11 +475,11 @@
     <string name="typing_settings_revert_correction_on_backspace">Undo autocorrect on backspace</string>
 
     <!-- Automatic space insertion -->
-    <string name="typing_settings_auto_space_mode">Automatic spaces mode</string>
-    <string name="typing_settings_auto_space_mode_auto2">Immediate space after suggestions &amp; punctuation</string>
-    <string name="typing_settings_auto_space_mode_suggestions2">Immediate space after suggestions</string>
-    <string name="typing_settings_auto_space_mode_legacy2">Delayed space after suggestions (legacy mode)</string>
-    <string name="typing_settings_auto_space_mode_none2">Disabled (not recommended)</string>
+    <string name="typing_settings_auto_space_mode">Add spaces for me</string>
+    <string name="typing_settings_auto_space_mode_auto2">After suggestions and punctuation</string>
+    <string name="typing_settings_auto_space_mode_suggestions2">After suggestions</string>
+    <string name="typing_settings_auto_space_mode_legacy2">With your next word (old way)</string>
+    <string name="typing_settings_auto_space_mode_none2">Never (not recommended)</string>
 
     <!-- Misc keyboard settings -->
     <string name="keyboard_settings_title">Layout</string>
@@ -489,10 +489,10 @@
     <string name="keyboard_settings_show_arrow_row_subtitle">When active, the arrow keys row is shown on the bottom of the keyboard</string>
     <string name="keyboard_settings_extra_layouts">Additional Layouts</string>
     <string name="keyboard_settings_extra_layouts_subtitle">Configure additional layouts in the languages screen</string>
-    <string name="keyboard_settings_show_suggestion_row">Show the suggestion strip</string>
-    <string name="keyboard_settings_show_suggestion_row_subtitle">The bar above the keys, with suggestions and toolbar buttons. Best kept on</string>
-    <string name="keyboard_settings_inline_autofill">Inline autofill</string>
-    <string name="keyboard_settings_inline_autofill_subtitle">Display password manager autofill and auto-reply suggestions (provided by app) in suggestion bar</string>
+    <string name="keyboard_settings_show_suggestion_row">Suggestion bar</string>
+    <string name="keyboard_settings_show_suggestion_row_subtitle">The bar above the keys. Best kept on</string>
+    <string name="keyboard_settings_inline_autofill">Autofill in the bar</string>
+    <string name="keyboard_settings_inline_autofill_subtitle">Passwords and quick replies from your apps</string>
     <string name="keyboard_settings_period_key">Quick period key</string>
     <string name="keyboard_settings_period_key_subtitle2">Replaces the layout of long-pressed period key with a flickable layout: ! , . ?</string>
 
@@ -590,8 +590,7 @@
     <string name="voice_input_settings_indication_sounds_subtitle">Play a short sound on start and cancel</string>
     <string name="voice_input_settings_verbose_progress">Verbose progress</string>
     <string name="voice_input_settings_verbose_progress_subtitle">Display additional information, such as mic being used</string>
-    <string name="voice_input_settings_urdu_script">Urdu voice typing writes</string>
-    <string name="voice_input_settings_urdu_script_keyboard">Follow keyboard</string>
+    <string name="voice_input_settings_urdu_script">Urdu speech on other keyboards</string>
     <string name="voice_input_settings_urdu_script_urdu">Urdu</string>
     <string name="voice_input_settings_urdu_script_roman">Roman Urdu</string>
     <string name="voice_input_settings_use_personal_dict">Personal Dictionary for Voice</string>
@@ -620,8 +619,8 @@
     <string name="prediction_settings_transformer_alpha_notice">Note: Transformer LM is in alpha state</string>
     <!-- When translating this, you can point out the local language specifically, e.g. for Portuguese, "... This has no effect for typing in Portuguese and other languages" -->
     <string name="prediction_settings_transformer_english_notice">These settings are experimental and only relevant for English. These settings have no effect for other languages.</string>
-    <string name="prediction_settings_smart_keyhit_detection">Smart key-hit detection</string>
-    <string name="prediction_settings_smart_keyhit_detection_subtitle">Uses dictionary to determine relevant next keys, and boosts their hit area. Boosting is avoided after a backspace</string>
+    <string name="prediction_settings_smart_keyhit_detection">Smart key detection</string>
+    <string name="prediction_settings_smart_keyhit_detection_subtitle">Likely next letters get a bigger tap area</string>
     <string name="prediction_settings_word_blacklist">Blocked words</string>
     <string name="prediction_settings_word_blacklist_add">Block a word</string>
     <string name="prediction_settings_word_blacklist_none">There are no blocked words.</string>

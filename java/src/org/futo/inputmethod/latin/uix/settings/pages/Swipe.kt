@@ -146,8 +146,6 @@ fun KASROZMenu() {
         if(settings != null) {
             if(settings.mSpacebarHoldMode == Settings.SPACEBAR_MODE_LANGUAGE) {
                 "long-press the spacebar"
-            } else if(settings.mSpacebarSwipeMode == Settings.SPACEBAR_MODE_LANGUAGE) {
-                "swipe the spacebar left or right (up or down in KASROZ)"
             } else {
                 "use the globe icon"
             }

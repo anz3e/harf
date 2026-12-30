@@ -4,6 +4,16 @@ All notable changes to Harf Keyboard are documented here.
 
 ## [Unreleased]
 
+## [0.37-urdu9] - 2026-12-31
+
+### Changed
+- **Suggestions & correction** is tidier: Correction and Suggestions up front, with Your words, Advanced and Extras on their own pages, and shorter wording.
+- **Space bar:** holding it changes language. A sideways swipe no longer can, and the small arrows are gone. Anyone who had swipe set to Switch language now has it on hold.
+- **Urdu voice typing:** an Urdu keyboard decides the script by itself. The voice setting, now "Urdu speech on other keyboards", is only for the others.
+
+### Fixed
+- Voice typing now uses your Roman Urdu spellings written with accents (ŕ ṭ ḍ ń).
+
 ## [0.37-urdu8] - 2026-12-30
 
 ### Added

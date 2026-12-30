@@ -11,6 +11,7 @@ import org.futo.inputmethod.latin.Dictionary
 import org.futo.inputmethod.latin.DictionaryFactory
 import org.futo.inputmethod.latin.uix.FileKind
 import org.futo.inputmethod.latin.uix.ResourceHelper
+import org.futo.inputmethod.latin.utils.RomanAccents
 import org.futo.inputmethod.latin.utils.RomanUrduSpelling
 import java.io.File
 import java.util.Locale
@@ -72,7 +73,7 @@ object UserRomanSpellings {
                 val word = property.mWord
                 // Roman words only, and nothing the dictionary marks as not to be suggested.
                 if (property.mIsNotAWord || word.isEmpty()
-                    || !word.all { it in 'a'..'z' || it in 'A'..'Z' || it == '\'' }) continue
+                    || !RomanAccents.isRomanWord(word)) continue
                 val entry = RomanUrduSpelling.Entry(word, property.mProbabilityInfo.mProbability)
                 val lower = word.lowercase()
                 if ((found[lower]?.probability ?: -1) < entry.probability) found[lower] = entry

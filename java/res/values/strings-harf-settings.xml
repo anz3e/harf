@@ -32,9 +32,10 @@
 
     <!-- One plain sentence per change. Update this for every release. -->
     <string-array name="harf_whats_new">
-        <item>Voice typing now writes while you speak and corrects itself, in the language of the keyboard you\'re on.</item>
-        <item>Urdu and English are built in. Add other languages under Voice input, Live voice languages.</item>
-        <item>Prefer the old way? Set Voice typing engine to Whisper.</item>
+        <item>Voice typing uses your Roman Urdu spellings, accents included.</item>
+        <item>An Urdu keyboard now decides which script voice typing writes.</item>
+        <item>Hold the space bar to change language. The arrows and swiping to switch are gone.</item>
+        <item>Suggestions &amp; correction is tidier, with Your words and Advanced on their own pages.</item>
     </string-array>
 
     <!-- Payment -->
@@ -55,8 +56,8 @@
     <string name="harf_keys_long_press_subtitle">How long to hold, and which letters and symbols come first</string>
 
     <!-- Suggestions and correction -->
-    <string name="harf_what_to_suggest_title">Suggestions</string>
-    <string name="harf_what_to_suggest_subtitle">Dates, time, emojis, maths and contact names</string>
+    <string name="harf_what_to_suggest_title">Extras</string>
+    <string name="harf_what_to_suggest_subtitle">Dates, time, maths, contacts and emojis</string>
     <string name="harf_suggest_dates_title">Dates</string>
     <string name="harf_suggest_dates_subtitle">A date for words like kal, agle jumma or 2 din baad</string>
     <string name="harf_suggest_time_title">Time</string>
@@ -80,18 +81,21 @@
     <string name="harf_taps_explained">The dot on a key is where your taps on it land on average. Only these distances are kept, never what you type, and nothing from password or incognito fields.</string>
     <string name="harf_taps_close">Close</string>
     <string name="harf_taps_reset">Reset</string>
-    <string name="harf_suggestions_section_strip">Suggestion strip</string>
-    <string name="harf_suggestions_section_emoji">Emoji</string>
+    <string name="harf_suggestions_section_suggestions">Suggestions</string>
+    <string name="harf_suggestions_section_more">More</string>
+    <string name="harf_your_words_subtitle">Dictionary, blocked words, learning</string>
+    <string name="harf_advanced_subtitle">Suggestion bar, autofill, tap map</string>
+    <string name="harf_personalised_summary">Learns from what you type</string>
     <string name="harf_suggestions_section_correction">Correction</string>
     <string name="harf_suggestions_section_words">Your words</string>
     <string name="harf_suggestions_section_advanced">Advanced</string>
     <string name="harf_strip_animation_title">Animate suggestions</string>
-    <string name="harf_strip_animation_subtitle">Letters glide into place when the suggestions change</string>
+    <string name="harf_strip_animation_subtitle">Letters glide when suggestions change</string>
     <string name="harf_strip_animation_tags">animation, motion, glide, suggestion strip</string>
     <string name="harf_emoji_words_nav_title">Emoji words</string>
     <string name="harf_emoji_words_nav_subtitle">Choose which emojis show for which words</string>
     <string name="harf_autocorrect_strength">Autocorrect strength</string>
-    <string name="harf_autocorrect_strength_subtitle">Stronger fixes more words, but may also change words you meant. Works for languages that have smart suggestions</string>
+    <string name="harf_autocorrect_strength_subtitle">Stronger fixes more, but may change words you meant</string>
     <string name="harf_autocorrect_strength_tags">autocorrect threshold, confidence, gentle, strong, aggressive, sensitivity</string>
     <string-array name="harf_autocorrect_strength_levels">
         <item>Very gentle</item>
@@ -100,7 +104,7 @@
         <item>Strong</item>
         <item>Very strong</item>
     </string-array>
-    <string name="harf_smart_suggestions_subtitle">Uses the words before to guess what you mean. Runs on this phone only</string>
+    <string name="harf_smart_suggestions_subtitle">Guesses from the words before. On this phone only</string>
     <string name="harf_smart_suggestions_tags">transformer, language model, LM, predictions, next word</string>
 
     <!-- Voice -->

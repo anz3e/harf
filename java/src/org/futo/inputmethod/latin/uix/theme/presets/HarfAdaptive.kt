@@ -15,8 +15,7 @@ private fun KeyboardColorScheme.withHarfKeys(): KeyboardColorScheme = copy(
     extended = extended.copy(
         advancedThemeOptions = AdvancedThemeOptions(
             plainActionKey = true,
-            tightRows = true,
-            spacebarArrows = true
+            tightRows = true
         )
     )
 )

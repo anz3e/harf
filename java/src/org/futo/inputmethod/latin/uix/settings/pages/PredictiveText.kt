@@ -85,7 +85,7 @@ private fun AutocorrectStrengthSlider() {
     }
 }
 
-/** Harf: one switch for each kind of thing the strip can offer besides words. */
+/** Harf: what the strip can offer besides words. */
 val HarfSuggestionsMenu = UserSettingsMenu(
     title = R.string.harf_what_to_suggest_title,
     navPath = "harfSuggestions", registerNavPath = true,
@@ -95,11 +95,21 @@ val HarfSuggestionsMenu = UserSettingsMenu(
             subtitle = R.string.harf_suggest_dates_subtitle,
             setting = HARF_SUGGEST_DATES
         ),
+
         userSettingToggleDataStore(
             title = R.string.harf_suggest_time_title,
             subtitle = R.string.harf_suggest_time_subtitle,
             setting = HARF_SUGGEST_TIME
         ),
+
+        userSettingToggleDataStore(
+            title = R.string.harf_suggest_maths_title,
+            subtitle = R.string.harf_suggest_maths_subtitle,
+            setting = HARF_SUGGEST_MATHS
+        ),
+
+        harfContactNamesSetting,
+
         userSettingToggleDataStore(
             title = R.string.typing_settings_suggest_emojis,
             subtitle = R.string.typing_settings_suggest_emojis_subtitle,
@@ -109,28 +119,62 @@ val HarfSuggestionsMenu = UserSettingsMenu(
                     tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f))
             }
         ),
-        userSettingToggleDataStore(
-            title = R.string.harf_suggest_maths_title,
-            subtitle = R.string.harf_suggest_maths_subtitle,
-            setting = HARF_SUGGEST_MATHS
+
+        userSettingNavigationItem(
+            title = R.string.harf_emoji_words_nav_title,
+            subtitle = R.string.harf_emoji_words_nav_subtitle,
+            style = NavigationItemStyle.Misc,
+            navigateTo = "harfEmojiWords"
         ),
-        harfContactNamesSetting,
     )
 )
 
-val PredictiveTextMenu = UserSettingsMenu(
-    title = R.string.prediction_settings_title,
-    navPath = "predictiveText", registerNavPath = true,
+val HarfYourWordsMenu = UserSettingsMenu(
+    title = R.string.harf_suggestions_section_words,
+    navPath = "harfYourWords", registerNavPath = true,
     settings = listOf(
         userSettingNavigationItem(
-            title = R.string.harf_what_to_suggest_title,
-            subtitle = R.string.harf_what_to_suggest_subtitle,
+            title = R.string.edit_personal_dictionary,
             style = NavigationItemStyle.Misc,
-            navigateTo = "harfSuggestions"
+            icon = R.drawable.book,
+            navigateTo = "pdict"
         ),
 
-        userSettingSection(R.string.harf_suggestions_section_strip),
+        userSettingNavigationItem(
+            title = R.string.prediction_settings_word_blacklist,
+            style = NavigationItemStyle.Misc,
+            icon = R.drawable.file_text,
+            navigateTo = "blacklist"
+        ),
 
+        userSettingNavigationItem(
+            title = R.string.harf_undone_title,
+            subtitle = R.string.harf_undone_subtitle,
+            style = NavigationItemStyle.Misc,
+            navigateTo = "harfUndone"
+        ),
+
+        userSettingToggleSharedPrefs(
+            title = R.string.use_personalized_dicts,
+            subtitle = R.string.harf_personalised_summary,
+            key = Settings.PREF_KEY_USE_PERSONALIZED_DICTS,
+            default = {true}
+        ),
+
+        userSettingNavigationItem(
+            title = R.string.language_settings_learn_typing_style,
+            subtitle = R.string.language_settings_learn_typing_style_subtitle,
+            style = NavigationItemStyle.Misc,
+            navigateTo = "learnTypingStyle",
+        ),
+    )
+)
+
+/** Settings most people set once or never. */
+val HarfAdvancedMenu = UserSettingsMenu(
+    title = R.string.harf_suggestions_section_advanced,
+    navPath = "harfAdvanced", registerNavPath = true,
+    settings = listOf(
         userSettingToggleDataStore(
             title = R.string.keyboard_settings_show_suggestion_row,
             subtitle = R.string.keyboard_settings_show_suggestion_row_subtitle,
@@ -138,14 +182,6 @@ val PredictiveTextMenu = UserSettingsMenu(
             icon = {
                 Icon(painterResource(id = R.drawable.more_horizontal), contentDescription = null)
             }
-        ),
-
-        // TODO: It doesn't make a lot of sense in the case of having autocorrect on but show_suggestions off
-        userSettingToggleSharedPrefs(
-            title = R.string.prefs_show_suggestions,
-            subtitle = R.string.prefs_show_suggestions_summary,
-            key = Settings.PREF_SHOW_SUGGESTIONS,
-            default = {true}
         ),
 
         userSettingToggleDataStore(
@@ -160,6 +196,51 @@ val PredictiveTextMenu = UserSettingsMenu(
             setting = InlineAutofillSetting
         ),
 
+        userSettingToggleSharedPrefs(
+            title = R.string.prediction_settings_transformer,
+            subtitle = R.string.harf_smart_suggestions_subtitle,
+            key = Settings.PREF_KEY_USE_TRANSFORMER_LM,
+            default = { true }
+        ).copy(searchTagList = listOf(R.string.harf_smart_suggestions_tags)),
+
+        userSettingToggleSharedPrefs(
+            title = R.string.bigram_prediction,
+            subtitle = R.string.bigram_prediction_summary,
+            key = Settings.PREF_BIGRAM_PREDICTIONS,
+            default = { booleanResource(R.bool.config_default_next_word_prediction) }
+        ).copy(visibilityCheck = {
+            // Opposite of visibilityCheckLMEnabled
+            !useSharedPrefsBool(Settings.PREF_KEY_USE_TRANSFORMER_LM, true).value
+        }),
+
+        userSettingToggleSharedPrefs(
+            title = R.string.prediction_settings_smart_keyhit_detection,
+            subtitle = R.string.prediction_settings_smart_keyhit_detection_subtitle,
+            key = Settings.PREF_USE_DICT_KEY_BOOSTING,
+            default = {true}
+        ),
+
+        harfTapMapSetting,
+
+        userSettingNavigationItem(
+            title = R.string.prediction_settings_transformer_advanced_params,
+            style = NavigationItemStyle.Misc,
+            navigateTo = "advancedparams",
+            icon = R.drawable.code
+        ).copy(
+            visibilityCheck = {
+                val developer = useDataStoreValue(IS_DEVELOPER)
+                visibilityCheckLMEnabled() && developer
+            },
+            appearInSearchIfVisibilityCheckFailed = false
+        ),
+    )
+)
+
+val PredictiveTextMenu = UserSettingsMenu(
+    title = R.string.prediction_settings_title,
+    navPath = "predictiveText", registerNavPath = true,
+    settings = listOf(
         userSettingSection(R.string.harf_suggestions_section_correction),
 
         userSettingToggleSharedPrefs(
@@ -184,16 +265,8 @@ val PredictiveTextMenu = UserSettingsMenu(
             AutocorrectStrengthSlider()
         },
 
-        userSettingNavigationItem(
-            title = R.string.harf_undone_title,
-            subtitle = R.string.harf_undone_subtitle,
-            style = NavigationItemStyle.Misc,
-            navigateTo = "harfUndone"
-        ),
-
         userSettingToggleSharedPrefs(
             title = R.string.auto_cap,
-            subtitle = R.string.auto_cap_summary,
             key = Settings.PREF_AUTO_CAP,
             default = {true},
             icon = {
@@ -203,87 +276,36 @@ val PredictiveTextMenu = UserSettingsMenu(
 
         AutoSpaceSetting,
 
-        userSettingToggleSharedPrefs(
-            title = R.string.prediction_settings_smart_keyhit_detection,
-            subtitle = R.string.prediction_settings_smart_keyhit_detection_subtitle,
-            key = Settings.PREF_USE_DICT_KEY_BOOSTING,
-            default = {true}
-        ),
-
-        harfTapMapSetting,
-
-        userSettingSection(R.string.harf_suggestions_section_emoji),
-
-        userSettingNavigationItem(
-            title = R.string.harf_emoji_words_nav_title,
-            subtitle = R.string.harf_emoji_words_nav_subtitle,
-            style = NavigationItemStyle.Misc,
-            navigateTo = "harfEmojiWords"
-        ),
-
-        userSettingSection(R.string.harf_suggestions_section_words),
-
-        userSettingNavigationItem(
-            title = R.string.edit_personal_dictionary,
-            style = NavigationItemStyle.Misc,
-            icon = R.drawable.book,
-            navigateTo = "pdict"
-        ),
-
-        userSettingNavigationItem(
-            title = R.string.prediction_settings_word_blacklist,
-            style = NavigationItemStyle.Misc,
-            icon = R.drawable.file_text,
-            navigateTo = "blacklist"
-        ),
+        userSettingSection(R.string.harf_suggestions_section_suggestions),
 
         userSettingToggleSharedPrefs(
-            title = R.string.use_personalized_dicts,
-            subtitle = R.string.use_personalized_dicts_summary,
-            key = Settings.PREF_KEY_USE_PERSONALIZED_DICTS,
+            title = R.string.prefs_show_suggestions,
+            subtitle = R.string.prefs_show_suggestions_summary,
+            key = Settings.PREF_SHOW_SUGGESTIONS,
             default = {true}
         ),
 
         userSettingNavigationItem(
-            title = R.string.language_settings_learn_typing_style,
-            subtitle = R.string.language_settings_learn_typing_style_subtitle,
+            title = R.string.harf_what_to_suggest_title,
+            subtitle = R.string.harf_what_to_suggest_subtitle,
             style = NavigationItemStyle.Misc,
-            navigateTo = "learnTypingStyle",
+            navigateTo = "harfSuggestions"
         ),
 
-        userSettingSection(R.string.harf_suggestions_section_advanced),
+        userSettingSection(R.string.harf_suggestions_section_more),
 
-        userSettingToggleSharedPrefs(
-            title = R.string.prediction_settings_transformer,
-            subtitle = R.string.harf_smart_suggestions_subtitle,
-            key = Settings.PREF_KEY_USE_TRANSFORMER_LM,
-            default = { true }
-        ).copy(searchTagList = listOf(R.string.harf_smart_suggestions_tags)),
-
-        //if(!transformerLmEnabled) {
-        userSettingToggleSharedPrefs(
-            title = R.string.bigram_prediction,
-            subtitle = R.string.bigram_prediction_summary,
-            key = Settings.PREF_BIGRAM_PREDICTIONS,
-            default = { booleanResource(R.bool.config_default_next_word_prediction) }
-        ).copy(visibilityCheck = {
-            // Opposite of visibilityCheckLMEnabled
-            !useSharedPrefsBool(Settings.PREF_KEY_USE_TRANSFORMER_LM, true).value
-        }),
-        //}
-
-        // The raw sliders behind "Autocorrect strength"
         userSettingNavigationItem(
-            title = R.string.prediction_settings_transformer_advanced_params,
+            title = R.string.harf_suggestions_section_words,
+            subtitle = R.string.harf_your_words_subtitle,
             style = NavigationItemStyle.Misc,
-            navigateTo = "advancedparams",
-            icon = R.drawable.code
-        ).copy(
-            visibilityCheck = {
-                val developer = useDataStoreValue(IS_DEVELOPER)
-                visibilityCheckLMEnabled() && developer
-            },
-            appearInSearchIfVisibilityCheckFailed = false
+            navigateTo = "harfYourWords"
+        ),
+
+        userSettingNavigationItem(
+            title = R.string.harf_suggestions_section_advanced,
+            subtitle = R.string.harf_advanced_subtitle,
+            style = NavigationItemStyle.Misc,
+            navigateTo = "harfAdvanced"
         ),
     )
 )

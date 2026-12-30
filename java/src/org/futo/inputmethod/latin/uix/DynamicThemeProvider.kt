@@ -52,9 +52,6 @@ interface DynamicThemeProvider {
 
     val hintColor: Int?
 
-    /** Harf: whether to draw small arrows beside the language on the spacebar */
-    val spacebarArrows: Boolean
-
     @ColorInt
     fun getColor(i: Int): Int?
 

@@ -15,7 +15,10 @@ val VERBOSE_PROGRESS = SettingsKey(
     default = false
 )
 
-/** Which script dictated Urdu comes out in, see [UrduVoiceScript]. */
+/**
+ * Which script dictated Urdu comes out in on keyboards of other languages; an Urdu keyboard
+ * decides by itself. See [UrduVoiceScript].
+ */
 val URDU_VOICE_SCRIPT = SettingsKey(
     key = stringPreferencesKey("urdu_voice_script"),
     default = UrduVoiceScript.FollowKeyboard.id

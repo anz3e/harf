@@ -1,6 +1,8 @@
 package org.futo.inputmethod.latin.utils
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The words here are made up for the test; they are not anyone's dictionary. */
@@ -21,6 +23,17 @@ class RomanUrduSpellingTest {
         assertEquals("yaar kidhr gaib ha", mine.apply("yaar kidhar gayab hai"))
         assertEquals("yaar kidhr", mine.apply("yar kidr"))
         assertEquals("theek ha", mine.apply("thik hai"))
+    }
+
+    @Test
+    fun usesSpellingsWrittenWithAccents() {
+        // What the dictionary loader keeps: accented words too, not Urdu script or digits.
+        listOf("hai\u0144", "\u1e6dheek", "la\u0155ki", "kyun", "can't")
+            .forEach { assertTrue(it, RomanAccents.isRomanWord(it)) }
+        listOf("\u06c1\u06d2", "b2b", "kya ha").forEach { assertFalse(it, RomanAccents.isRomanWord(it)) }
+
+        val accented = spelling("hai\u0144" to 200, "\u1e6dheek" to 160, "la\u0155ki" to 120)
+        assertEquals("hai\u0144 \u1e6dheek la\u0155ki", accented.apply("hain theek larki"))
     }
 
     @Test

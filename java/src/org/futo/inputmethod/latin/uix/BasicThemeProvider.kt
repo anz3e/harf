@@ -166,9 +166,6 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
 
     override val hintColor: Int?
 
-    override val spacebarArrows: Boolean
-        get() = colorScheme.extended.advancedThemeOptions.spacebarArrows
-
     override var typefaceOverride: Typeface? = null
     override val themeTypeface: Typeface?
 
