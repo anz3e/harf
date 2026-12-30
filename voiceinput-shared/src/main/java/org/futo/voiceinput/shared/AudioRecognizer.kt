@@ -26,6 +26,7 @@ import com.konovalov.vad.models.VadModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
@@ -87,7 +88,9 @@ data class RecordingSettings(
 data class AudioRecognizerSettings(
     val modelRunConfiguration: MultiModelRunConfiguration,
     val decodingConfiguration: DecodingConfiguration,
-    val recordingConfiguration: RecordingSettings
+    val recordingConfiguration: RecordingSettings,
+    /** Set to write while the user speaks; the Whisper models are then not loaded at all. */
+    val liveRecognizer: LiveRecognizer? = null
 )
 
 class ModelDoesNotExistException(val models: List<ModelLoader>) : Throwable()
@@ -111,6 +114,10 @@ class AudioRecognizer(
     private var recorderJob: Job? = null
     private var modelJob: Job? = null
     private var loadModelJob: Job? = null
+
+    private val live = settings.liveRecognizer
+    private var liveAudio: Channel<FloatArray>? = null
+    private var liveJob: Job? = null
 
     private var focusRequest: AudioFocusRequest? = null
 
@@ -212,7 +219,7 @@ class AudioRecognizer(
     }
 
     init {
-        verifyModelsExist()
+        if (live == null) verifyModelsExist()
     }
 
     fun reset() {
@@ -224,6 +231,10 @@ class AudioRecognizer(
 
         modelJob?.cancel()
         isRecording = false
+
+        liveJob?.cancel()
+        liveAudio?.close()
+        live?.close()
 
         modelRunner.cancelAll()
 
@@ -296,8 +307,51 @@ class AudioRecognizer(
         modelRunner.preload(settings.modelRunConfiguration)
     }
 
+    /** Feeds the live recogniser as audio arrives, so recording never waits for it. */
+    private fun startLiveDecoding(live: LiveRecognizer) {
+        val audio = Channel<FloatArray>(Channel.UNLIMITED)
+        liveAudio = audio
+        liveJob = lifecycleScope.launch(Dispatchers.Default) {
+            try {
+                live.load()
+                for (first in audio) {
+                    // When the phone falls behind, take everything waiting in one go
+                    val chunks = mutableListOf(first)
+                    while (true) chunks.add(audio.tryReceive().getOrNull() ?: break)
+                    val text = live.push(concatenate(chunks)) ?: continue
+                    withContext(Dispatchers.Main) {
+                        listener.partialResult(text)
+                    }
+                }
+            } catch(_: InvalidModelException) {
+                audio.close()
+                withContext(Dispatchers.Main) {
+                    reset()
+                    listener.modelLoadingFailed()
+                }
+            }
+        }
+    }
+
+    private fun concatenate(chunks: List<FloatArray>): FloatArray {
+        val out = FloatArray(chunks.sumOf { it.size })
+        var at = 0
+        for (chunk in chunks) {
+            chunk.copyInto(out, at)
+            at += chunk.size
+        }
+        return out
+    }
+
+    private fun addSamples(samples: ShortArray, count: Int) {
+        val floats = FloatArray(count) { samples[it].toFloat() / Short.MAX_VALUE.toFloat() }
+        floatSamples.put(floats)
+        liveAudio?.trySend(floats)
+    }
+
     private fun expandSpaceIfAllowed(): Boolean {
-        if(canExpandSpace) {
+        // Live recognition has no length limit of its own, so it always gets the room
+        if(canExpandSpace || live != null) {
             // Allocate an extra 30 seconds
             val newSampleBuffer = FloatBuffer.allocate(floatSamples.capacity() + 16000 * 30)
             //Log.d("AudioRecognizer", "Allocating extra space: ${floatSamples.capacity() / 16000} -> ${newSampleBuffer.capacity() / 16000}")
@@ -374,7 +428,7 @@ class AudioRecognizer(
                 }
             }
 
-            floatSamples.put(samples.sliceArray(0 until nRead).map { it.toFloat() / Short.MAX_VALUE.toFloat() }.toFloatArray())
+            addSamples(samples, nRead)
 
             // Don't set hasTalked if the start sound may still be playing, otherwise on some
             // devices the rms just explodes and `hasTalked` is always true
@@ -431,7 +485,7 @@ class AudioRecognizer(
                         }
                         break
                     }
-                    floatSamples.put(samples.sliceArray(0 until nRead2).map { it.toFloat() / Short.MAX_VALUE.toFloat() }.toFloatArray())
+                    addSamples(samples, nRead2)
                 } else {
                     break
                 }
@@ -511,6 +565,11 @@ class AudioRecognizer(
 
         listener.recordingStarted(device)
 
+        if (live != null) {
+            startLiveDecoding(live)
+            return
+        }
+
         loadModelJob = lifecycleScope.launch {
             withContext(Dispatchers.Default) {
                 try {
@@ -537,6 +596,17 @@ class AudioRecognizer(
         override fun partialResult(string: String) {
             if(isBlankResult(string)) return
             listener.partialResult(string)
+        }
+    }
+
+    private suspend fun finishLive(live: LiveRecognizer) {
+        liveAudio?.close()
+        liveJob?.join()
+        val text = live.finish()
+        yield()
+        withContext(Dispatchers.Main) {
+            yield()
+            listener.finished(text)
         }
     }
 
@@ -591,7 +661,7 @@ class AudioRecognizer(
 
         modelJob = lifecycleScope.launch {
             withContext(Dispatchers.Default) {
-                runModel()
+                if (live != null) finishLive(live) else runModel()
             }
         }
     }

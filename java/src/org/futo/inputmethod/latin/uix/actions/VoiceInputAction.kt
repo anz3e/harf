@@ -1,6 +1,7 @@
 package org.futo.inputmethod.latin.uix.actions
 
 import android.content.Context
+import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -20,7 +21,9 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -35,6 +38,12 @@ import org.futo.inputmethod.latin.uix.CloseResult
 import org.futo.inputmethod.latin.uix.DISALLOW_SYMBOLS
 import org.futo.inputmethod.latin.uix.ENABLE_SOUND
 import org.futo.inputmethod.latin.uix.HARF_VOICE_AUTO_LANGUAGE
+import org.futo.inputmethod.latin.uix.HARF_VOICE_ENGINE
+import org.futo.inputmethod.latin.uix.VoiceEngine
+import org.futo.inputmethod.latin.tinyasr.TinyAsrEngine
+import org.futo.inputmethod.latin.tinyasr.TinyAsrNative
+import org.futo.inputmethod.latin.tinyasr.TinyAsrStore
+import org.futo.inputmethod.latin.utils.TinyAsrPacks
 import org.futo.inputmethod.latin.uix.KeyboardManagerForAction
 import org.futo.inputmethod.latin.uix.PREFER_BLUETOOTH
 import org.futo.inputmethod.latin.uix.PersistentActionState
@@ -72,6 +81,7 @@ import org.futo.voiceinput.shared.whisper.LanguageRouting
 import org.futo.voiceinput.shared.whisper.ModelManager
 import org.futo.voiceinput.shared.whisper.MultiModelRunConfiguration
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 val SystemVoiceInputAction = Action(
     icon = R.drawable.mic_fill,
@@ -166,9 +176,21 @@ private fun findLanguageRouting(context: Context, locales: List<Locale>): Langua
     )
 }
 
+/**
+ * The tinyasr pack that writes the keyboard in use while the user speaks, or null to leave the
+ * dictation to Whisper: the engine setting says so, or there is no pack for the language here.
+ */
+private fun findLiveChoice(context: Context, locales: List<Locale>): TinyAsrPacks.Choice? {
+    if (context.getSetting(HARF_VOICE_ENGINE) != VoiceEngine.Live.id) return null
+    val locale = locales.firstOrNull() ?: return null
+    val choice = TinyAsrPacks.choose(locale.language, locale.script, locale.country) ?: return null
+    if (!TinyAsrNative.supported || !TinyAsrStore.isAvailable(context, choice.pack)) return null
+    return choice
+}
+
 private class VoiceInputActionWindow(
     val manager: KeyboardManagerForAction, val state: VoiceInputPersistentState,
-    val model: ModelLoader, val locales: List<Locale>
+    val model: ModelLoader, val locales: List<Locale>, val live: TinyAsrPacks.Choice?
 ) : ActionWindow(), RecognizerViewListener {
     val context = manager.getContext()
 
@@ -202,7 +224,7 @@ private class VoiceInputActionWindow(
             modelRunConfiguration = MultiModelRunConfiguration(
                 primaryModel = primaryModel,
                 languageSpecificModels = languageSpecificModels,
-                languageRouting = findLanguageRouting(context, locales)
+                languageRouting = if (live == null) findLanguageRouting(context, locales) else null
             ),
             decodingConfiguration = DecodingConfiguration(
                 glossary = glossary,
@@ -214,13 +236,18 @@ private class VoiceInputActionWindow(
                 requestAudioFocus = requestAudioFocus,
                 canExpandSpace = canExpandSpace,
                 useVADAutoStop = useVAD
-            )
+            ),
+            liveRecognizer = live?.let { TinyAsrEngine.Recognizer(context, it) }
         )
     }
 
-    /** The language this dictation was found to be in, or null if it was not looked at. */
+    /**
+     * The language this dictation was found to be in, or null if it was not looked at. Live
+     * recognition is told the language: it is the keyboard's.
+     */
     @Volatile
-    private var detectedLanguage: Language? = null
+    private var detectedLanguage: Language? =
+        live?.let { getLanguageFromWhisperString(locales.first().language) }
 
     private var recognizerView: MutableState<RecognizerView?> = mutableStateOf(null)
     private var modelException: MutableState<ModelDoesNotExistException?> = mutableStateOf(null)
@@ -291,6 +318,7 @@ private class VoiceInputActionWindow(
 
     override fun close(): CloseResult {
         isClosed = true
+        liveConverter?.cancel()
         inputTransaction.cancel()
         runBlocking { initJob.cancelAndJoin() }
         recognizerView.value?.cancel()
@@ -302,6 +330,7 @@ private class VoiceInputActionWindow(
     private var cancelPlayed = false
     override fun cancelled() {
         if (!wasFinished) {
+            liveConverter?.cancel()
             if (shouldPlaySounds && !cancelPlayed) {
                 state.soundPlayer?.playCancelSound()
                 cancelPlayed = true
@@ -363,7 +392,8 @@ private class VoiceInputActionWindow(
      */
     private suspend fun localiseFinalOutput(text: String): String {
         return if (isRomanUrdu(text)) {
-            val roman = UrduRomanConverter.toRoman(context, manager.getLifecycleScope(), text)
+            val roman = UrduRomanConverter.toRoman(
+                context, manager.getLifecycleScope(), text, romanCache)
             UserRomanSpellings.apply(context, roman)
         } else {
             text
@@ -383,10 +413,39 @@ private class VoiceInputActionWindow(
         }
     }
 
+    private val romanCache = ConcurrentHashMap<String, String>()
+    private val livePartials = Channel<String>(Channel.CONFLATED)
+    private var liveConverter: Job? = null
+
+    /**
+     * Live text goes through the same converter as the final text, so spellings don't change when
+     * the dictation ends. Only the newest text waits for it, so a slow conversion skips steps
+     * instead of falling behind.
+     */
+    private fun convertLive(raw: String) {
+        livePartials.trySend(raw)
+        if (liveConverter != null) return
+        liveConverter = manager.getLifecycleScope().launch(Dispatchers.Main) {
+            for (text in livePartials) {
+                val start = System.nanoTime()
+                val roman = localiseFinalOutput(text)
+                Log.i("HarfTinyAsr", "Roman Urdu for ${text.length} characters in " +
+                        "${(System.nanoTime() - start) / 1_000_000} ms")
+                if (wasFinished || isClosed) break
+                inputTransaction.updatePartial(
+                    ModelOutputSanitizer.sanitize(roman, inputTransaction.textContext))
+            }
+        }
+    }
+
     override fun partialResult(result: String) {
         manager.getLifecycleScope().launch(Dispatchers.Main) {
-            val sanitized = ModelOutputSanitizer.sanitize(localiseOutput(result), inputTransaction.textContext)
-            inputTransaction.updatePartial(sanitized)
+            if (live != null && isRomanUrdu(result)) {
+                convertLive(result)
+            } else {
+                val sanitized = ModelOutputSanitizer.sanitize(localiseOutput(result), inputTransaction.textContext)
+                inputTransaction.updatePartial(sanitized)
+            }
         }
     }
 
@@ -424,13 +483,15 @@ val VoiceInputAction = Action(icon = R.drawable.mic_fill,
         val locales = manager.getActiveLocales()
 
         val model = ResourceHelper.tryFindingVoiceInputModelForLocale(manager.getContext(), locales.firstOrNull() ?: Locale.ROOT)
+        val live = findLiveChoice(manager.getContext(), locales)
 
-        if(model == null) {
+        if(model == null && live == null) {
             VoiceInputNoModelWindow(locales.firstOrNull() ?: Locale.ROOT)
         } else {
             VoiceInputActionWindow(
                 manager = manager, state = persistentState as VoiceInputPersistentState,
-                locales = locales, model = model
+                // Live recognition never loads the Whisper model, so any will do in its place
+                locales = locales, model = model ?: BUILTIN_ENGLISH_MODEL, live = live
             )
         }
     }

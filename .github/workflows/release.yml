@@ -160,6 +160,14 @@ jobs:
             echo "No tools/fetch-lang-detector.sh in this version, skipping."
           fi
 
+      # Live voice typing: tinyasr is Rust, and its built-in models are not kept in git.
+      - name: Add the Rust targets and fetch the live voice models
+        run: |
+          if [ -f tools/fetch-tinyasr.sh ]; then
+            rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+            bash tools/fetch-tinyasr.sh
+          fi
+
       - name: Write signing config
         env:
           KS: ${{ secrets.HARF_KEYSTORE_BASE64 }}

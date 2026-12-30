@@ -86,3 +86,14 @@ val ANIMATE_BUBBLE = SettingsKey(
     key = booleanPreferencesKey("animate_bubble"),
     default = true
 )
+/** What turns speech into text, see [VoiceEngine]. */
+val HARF_VOICE_ENGINE = SettingsKey(
+    key = stringPreferencesKey("harf_voice_engine"),
+    default = "live"
+)
+
+/** Live writes while you speak (tinyasr); Whisper writes once you have finished. */
+enum class VoiceEngine(val id: String) {
+    Live("live"),
+    Whisper("whisper")
+}

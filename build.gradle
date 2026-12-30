@@ -377,7 +377,7 @@ android {
     }
 
     aaptOptions {
-        noCompress 'dict'
+        noCompress 'dict', 'pack'
     }
 
     packagingOptions {

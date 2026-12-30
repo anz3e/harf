@@ -4,6 +4,16 @@ All notable changes to Harf Keyboard are documented here.
 
 ## [Unreleased]
 
+## [0.37-urdu8] - 2026-12-30
+
+### Added
+- **Live voice typing** (tinyasr): text appears while you speak and corrects itself, in the language of the keyboard you are on. Urdu, Hindi, Marathi, English, Russian and Ukrainian are built in.
+- **Live voice languages:** other languages are a file you download in your browser and add. Harf still has no internet permission.
+- **Voice typing engine** setting: Live, or Whisper as before.
+
+### Changed
+- The app is about 70 MB bigger, for the built-in voice models.
+
 ## [0.37-urdu7] - 2026-12-28
 
 ### Added

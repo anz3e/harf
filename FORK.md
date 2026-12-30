@@ -44,6 +44,16 @@ Paths are relative to the repo root.
 | `.github/workflows/release.yml` | builds a signed `assembleUnstableRelease` APK on a `v*` tag and publishes it as a GitHub release; signing comes only from repository secrets | automatic releases without the PC |
 | `java/src/.../credits/ThirdPartyList.kt`, `License.kt` | adds a "FUTO Swipe" entry ("Swipe typing powered by FUTO Swipe") at the top of Credits, showing the full FUTO Model Weights License 1.0 read from `java/assets/futo-swipe/LICENSE.md` | the swipe weights' license requires a visible notice to end users before the app is shared; keep it if you touch Credits |
 
+### Added in 0.37-urdu8
+
+| File | Change | Why |
+|---|---|---|
+| `native/tinyasr/`, `native/tinyasr_jni/`, `native/jni/CMakeLists.txt` | tinyasr (Apache 2.0, pinned copy) built by cargo into `libharf_tinyasr.so` | voice typing that writes while you speak. Building needs Rust with the four Android targets |
+| `tools/fetch-tinyasr.sh`, `build.gradle` (`noCompress 'pack'`) | the Urdu/Hindi and English packs and Silero VAD, fetched at a pinned revision with checksums | run before building; without them the app builds and uses Whisper |
+| `voiceinput-shared/.../LiveRecognizer.kt`, `AudioRecognizer.kt`, `RecognizerView.kt` | audio goes to a live recogniser as it is recorded; Whisper is not loaded then | |
+| `latin/tinyasr/`, `latin/utils/TinyAsrPacks.kt`, `TinyAsrTranscript.kt`, `uix/actions/VoiceInputAction.kt` | the pack follows the keyboard language; Roman Urdu goes through the same converter while speaking | |
+| `uix/settings/pages/LiveVoice.kt`, `VoiceInput.kt`, `VoiceInputSettingKeys.kt` | engine setting; other languages are downloaded in the browser and added from the file | no `INTERNET` permission |
+
 ### Added in 0.37-urdu7
 
 | File | Change | Why |

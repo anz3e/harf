@@ -65,6 +65,7 @@ import org.futo.inputmethod.latin.uix.settings.pages.SelectLanguageScreen
 import org.futo.inputmethod.latin.uix.settings.pages.SelectLayoutsScreen
 import org.futo.inputmethod.latin.uix.settings.pages.SwipeMenu
 import org.futo.inputmethod.latin.uix.settings.pages.VoiceInputMenu
+import org.futo.inputmethod.latin.uix.settings.pages.LiveVoiceMenu
 import org.futo.inputmethod.latin.uix.settings.pages.VoiceInputMoreMenu
 import org.futo.inputmethod.latin.uix.settings.pages.WhatsNewScreen
 import org.futo.inputmethod.latin.uix.settings.pages.addModelManagerNavigation
@@ -120,6 +121,7 @@ val SettingsMenus = listOf(
     SwipeMenu,
     VoiceInputMenu,
     VoiceInputMoreMenu,
+    LiveVoiceMenu,
     ActionsScreen,
     HelpMenu,
     MiscMenu,

@@ -20,3 +20,4 @@ keystore/
 # Python
 __pycache__/
 *.pyc
+java/assets/tinyasr/

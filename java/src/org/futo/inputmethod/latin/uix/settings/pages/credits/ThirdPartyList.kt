@@ -43,6 +43,20 @@ val ThirdPartyList: List<ThirdPartyItem> = listOf(
         License.MIT
     ),
     TP(
+        "tinyasr",
+        "Voice typing that writes while you speak, engine and models",
+        "https://github.com/dkaraush/tinyasr",
+        "Copyright (c) 2026 the tinyasr authors",
+        License.Apache2
+    ),
+    TP(
+        "Silero VAD",
+        "Speech detection for live voice typing",
+        "https://github.com/snakers4/silero-vad",
+        "Copyright (c) 2020-present Silero Team",
+        License.MIT
+    ),
+    TP(
         "mozc",
         "Japanese input powered by mozc",
         "https://github.com/google/mozc",

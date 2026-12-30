@@ -688,6 +688,43 @@ class Run:
             raise Fail(f"the fifth key of the number row gave {text!r}")
         return "the number row shows on harf's layout and types 5"
 
+    # Live voice typing (the emulator's microphone is silent, so this proves the native model
+    # loads and takes audio on a phone, not what it writes)
+
+    def live_voice_page(self):
+        self.open_settings("liveVoice")
+        self.d.wait(2)
+        labels = self.labels(self.app_nodes())
+        self.shot("live voice languages")
+        if not any("Built in" in label for label in labels):
+            raise Skip(f"no built-in pack listed: {labels[:20]}")
+        return f"on screen: {labels[:20]}"
+
+    def live_voice(self):
+        self.d.adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO", check=False)
+        self.reset()
+        self.d.wait(2)
+        mics = [n for n in self.d.dump()
+                if n.package == PACKAGE and re.search(r"voice input", n.label or "", re.I)]
+        if not mics:
+            raise Skip("no voice input button on the keyboard")
+        self.d.tap(*mics[0].center)
+        self.d.wait(12)
+        self.shot("live voice listening")
+        log = self.d.adb("logcat", "-d", "-s", "HarfTinyAsr:*", check=False)
+        if "Loaded " not in log:
+            raise Fail(f"the live voice model did not load: {log[-600:]!r}")
+        # Tapping the voice window ends the recording
+        left, top, right, bottom = self.kb.rect
+        self.d.tap((left + right) / 2, (top + bottom) / 2)
+        self.d.wait(8)
+        self.shot("live voice finished")
+        log = self.d.adb("logcat", "-d", "-s", "HarfTinyAsr:*", check=False)
+        if "while speaking" not in log:
+            raise Fail(f"the recording did not finish: {log[-600:]!r}")
+        return "; ".join(line.split("HarfTinyAsr:")[-1].strip()
+                         for line in log.splitlines() if "HarfTinyAsr" in line)[-400:]
+
     # Crashes
 
     def no_crash(self):
@@ -745,6 +782,8 @@ class Run:
                            lambda n=name, r=route: self.settings_screen(n, [], r))
             self.check("New: hold space to change language", self.space_languages)
             self.check("New: turn a language off", self.language_off)
+            self.check("New: live voice languages page", self.live_voice_page)
+            self.check("New: live voice loads and takes audio", self.live_voice)
             self.check("Number row on harf layout", self.number_row)
             for style in ("Samsung-style", "Gboard-style"):
                 self.check(f"Typing on {style}", lambda st=style: self.style_typing(st))

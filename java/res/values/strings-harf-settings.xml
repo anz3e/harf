@@ -32,14 +32,9 @@
 
     <!-- One plain sentence per change. Update this for every release. -->
     <string-array name="harf_whats_new">
-        <item>More time and date phrases, like 2 ghanty pehly, 3 din baad or shaam 5 bajay.</item>
-        <item>Long-press r, t, d or n for ŕ, ṭ, ḍ or ń.</item>
-        <item>A Suggestions page has a switch each for dates, time, emojis, maths and contacts.</item>
-        <item>A correction you undo three times is only offered after that.</item>
-        <item>See where your taps land, under Suggestions &amp; correction.</item>
-        <item>Hold Enter for settings. Kaomojis look like buttons.</item>
-        <item>Safer model import, privacy fixes, and many typing, voice and layout fixes.</item>
-        <item>Android\'s own backup no longer carries harf\'s data. Use harf\'s Backup.</item>
+        <item>Voice typing now writes while you speak and corrects itself, in the language of the keyboard you\'re on.</item>
+        <item>Urdu and English are built in. Add other languages under Voice input, Live voice languages.</item>
+        <item>Prefer the old way? Set Voice typing engine to Whisper.</item>
     </string-array>
 
     <!-- Payment -->
@@ -160,4 +155,21 @@
     <string name="harf_models_export">Export to a file</string>
     <string name="harf_models_delete">Delete</string>
     <string name="harf_models_finetune">Train on your typing</string>
+    <string name="harf_voice_engine">Voice typing engine</string>
+    <string name="harf_voice_engine_live">Live: writes while you speak</string>
+    <string name="harf_voice_engine_whisper">Whisper: writes when you finish</string>
+    <string name="harf_live_voice_languages">Live voice languages</string>
+    <string name="harf_live_voice_languages_subtitle">Urdu and English are built in. Add more here.</string>
+    <string name="harf_live_voice_tip">Live voice typing writes in the language of the keyboard you are on. To add a language, tap it to download its file in your browser, then add that file here. Harf itself never goes online.</string>
+    <string name="harf_live_voice_add">Add a downloaded file</string>
+    <string name="harf_live_voice_add_subtitle">A language file ending in .tzf.gz</string>
+    <string name="harf_live_voice_added">Added %1$s</string>
+    <string name="harf_live_voice_add_failed">That is not one of the live voice language files</string>
+    <string name="harf_live_voice_built_in">Built in</string>
+    <string name="harf_live_voice_installed">Added. Tap to remove.</string>
+    <string name="harf_live_voice_download">Tap to download in your browser (%1$d MB)</string>
+    <string name="harf_live_voice_your_languages">Your keyboard languages</string>
+    <string name="harf_live_voice_other_languages">Other languages</string>
+    <string name="harf_live_voice_remove_question">Remove this voice language from the phone?</string>
+    <string name="harf_live_voice_remove">Remove</string>
 </resources>

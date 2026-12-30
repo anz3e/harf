@@ -16,6 +16,8 @@ import org.futo.inputmethod.latin.uix.CAN_EXPAND_SPACE
 import org.futo.inputmethod.latin.uix.DISALLOW_SYMBOLS
 import org.futo.inputmethod.latin.uix.ENABLE_SOUND
 import org.futo.inputmethod.latin.uix.HARF_VOICE_AUTO_LANGUAGE
+import org.futo.inputmethod.latin.uix.HARF_VOICE_ENGINE
+import org.futo.inputmethod.latin.uix.VoiceEngine
 import org.futo.inputmethod.latin.uix.PREFER_BLUETOOTH
 import org.futo.inputmethod.latin.uix.URDU_VOICE_SCRIPT
 import org.futo.inputmethod.latin.uix.UrduVoiceScript
@@ -78,6 +80,34 @@ val VoiceInputMenu = UserSettingsMenu(
                 name ?: useDataStoreValue(SYSTEM_VOICE_INPUT_PACKAGE)
             ))
         }.copy(visibilityCheck = { useDataStoreValue(USE_SYSTEM_VOICE_INPUT) }),
+
+        UserSetting(
+            name = R.string.harf_voice_engine,
+        ) {
+            val engine = useDataStore(HARF_VOICE_ENGINE)
+            val res = LocalResources.current
+            val options = VoiceEngine.entries.toList()
+
+            DropDownPickerSettingItem(
+                stringResource(R.string.harf_voice_engine),
+                options,
+                options.find { it.id == engine.value } ?: VoiceEngine.Live,
+                { engine.setValue(it.id) },
+                {
+                    res.getString(when (it) {
+                        VoiceEngine.Live -> R.string.harf_voice_engine_live
+                        VoiceEngine.Whisper -> R.string.harf_voice_engine_whisper
+                    })
+                }
+            )
+        }.copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
+
+        userSettingNavigationItem(
+            title = R.string.harf_live_voice_languages,
+            subtitle = R.string.harf_live_voice_languages_subtitle,
+            style = NavigationItemStyle.Misc,
+            navigateTo = "liveVoice"
+        ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
 
         userSettingToggleDataStore(
             title = R.string.harf_voice_auto_language,

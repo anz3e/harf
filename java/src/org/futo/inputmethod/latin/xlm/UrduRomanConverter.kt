@@ -32,8 +32,16 @@ object UrduRomanConverter {
     private var unsupportedPath: String? = null
     private var idleClose: Job? = null
 
-    /** Converts [text]; never throws, and always returns something usable. */
-    suspend fun toRoman(context: Context, scope: LifecycleCoroutineScope, text: String): String {
+    /**
+     * Converts [text]; never throws, and always returns something usable. Text that grows while
+     * it is being dictated passes the same [cache] each time, so only new pieces reach the model.
+     */
+    suspend fun toRoman(
+        context: Context,
+        scope: LifecycleCoroutineScope,
+        text: String,
+        cache: MutableMap<String, String>? = null
+    ): String {
         val lm = try {
             mutex.withLock { modelFor(context, scope) }
         } catch (e: Exception) {
@@ -43,8 +51,9 @@ object UrduRomanConverter {
         if (lm == null) return UrduTransliteration.toRoman(text)
 
         val result = UrduRomanText.convert(text) { chunk ->
+            cache?.get(chunk)?.let { return@convert it }
             try {
-                lm.convertUrduToRoman(chunk)
+                lm.convertUrduToRoman(chunk)?.also { cache?.put(chunk, it) }
             } catch (e: Exception) {
                 Log.w(TAG, "Conversion failed for a chunk", e)
                 null

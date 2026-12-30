@@ -88,3 +88,44 @@ if(NOT EXT_BUILD)
             log
             dl)
 endif()
+# ------------------------------------------------------------------
+# Shared library: libharf_tinyasr.so (voice typing that writes while you speak)
+# tinyasr is Rust, so cargo builds it as a static library. It needs the Android targets:
+#   rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+# ------------------------------------------------------------------
+if(ANDROID)
+    find_program(CARGO cargo HINTS "$ENV{CARGO_HOME}/bin" "$ENV{HOME}/.cargo/bin" NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+
+    set(TINYASR_RUSTFLAGS "")
+    if(ANDROID_ABI STREQUAL "arm64-v8a")
+        set(TINYASR_TARGET aarch64-linux-android)
+    elseif(ANDROID_ABI STREQUAL "armeabi-v7a")
+        set(TINYASR_TARGET armv7-linux-androideabi)
+        set(TINYASR_RUSTFLAGS "-Ctarget-feature=+neon")
+    elseif(ANDROID_ABI STREQUAL "x86_64")
+        set(TINYASR_TARGET x86_64-linux-android)
+    else()
+        set(TINYASR_TARGET i686-linux-android)
+    endif()
+
+    set(TINYASR_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../tinyasr)
+    set(TINYASR_OUT ${CMAKE_CURRENT_BINARY_DIR}/tinyasr-target)
+    set(TINYASR_LIB ${TINYASR_OUT}/${TINYASR_TARGET}/release/libtinyasr.a)
+    file(GLOB_RECURSE TINYASR_SOURCES ${TINYASR_DIR}/src/*.rs)
+
+    # Always built in release: a debug build is far too slow to recognise speech with.
+    add_custom_command(
+            OUTPUT ${TINYASR_LIB}
+            COMMAND ${CMAKE_COMMAND} -E env "RUSTFLAGS=${TINYASR_RUSTFLAGS}"
+                    ${CARGO} build --release --offline --features c-api --target ${TINYASR_TARGET}
+                    --manifest-path ${TINYASR_DIR}/Cargo.toml --target-dir ${TINYASR_OUT}
+            DEPENDS ${TINYASR_SOURCES} ${TINYASR_DIR}/Cargo.toml
+            COMMENT "Building tinyasr for ${TINYASR_TARGET}"
+            VERBATIM)
+    add_custom_target(tinyasr_rust DEPENDS ${TINYASR_LIB})
+
+    add_library(harf_tinyasr SHARED ${CMAKE_CURRENT_SOURCE_DIR}/../tinyasr_jni/harf_tinyasr.cpp)
+    add_dependencies(harf_tinyasr tinyasr_rust)
+    target_include_directories(harf_tinyasr PRIVATE ${TINYASR_DIR}/include)
+    target_link_libraries(harf_tinyasr ${TINYASR_LIB} log dl m)
+endif()
