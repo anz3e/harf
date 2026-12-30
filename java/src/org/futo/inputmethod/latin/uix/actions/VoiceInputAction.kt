@@ -47,6 +47,7 @@ import org.futo.inputmethod.latin.utils.TinyAsrPacks
 import org.futo.inputmethod.latin.uix.KeyboardManagerForAction
 import org.futo.inputmethod.latin.uix.PREFER_BLUETOOTH
 import org.futo.inputmethod.latin.uix.PersistentActionState
+import org.futo.inputmethod.latin.uix.HARF_VOICE_SPOKEN_COMMANDS
 import org.futo.inputmethod.latin.uix.URDU_VOICE_SCRIPT
 import org.futo.inputmethod.latin.uix.UrduVoiceScript
 import org.futo.inputmethod.latin.uix.ResourceHelper
@@ -57,6 +58,7 @@ import org.futo.inputmethod.latin.uix.getSetting
 import org.futo.inputmethod.latin.uix.setSetting
 import org.futo.inputmethod.latin.uix.settings.SettingsActivity
 import org.futo.inputmethod.latin.uix.utils.ModelOutputSanitizer
+import org.futo.inputmethod.latin.utils.SpokenCommands
 import org.futo.inputmethod.latin.utils.VoiceLanguageRouter
 import org.futo.inputmethod.latin.xlm.UserDictionaryObserver
 import org.futo.inputmethod.latin.xlm.UrduRomanConverter
@@ -402,7 +404,7 @@ private class VoiceInputActionWindow(
         wasFinished = true
 
         manager.getLifecycleScope().launch(Dispatchers.Main) {
-            val sanitized = ModelOutputSanitizer.sanitize(localiseFinalOutput(result), inputTransaction.textContext)
+            val sanitized = tidy(localiseFinalOutput(spoken(result)))
             // Left while it was converting: whatever panel is open now is not ours to close
             if (isClosed) return@launch
             inputTransaction.commit(sanitized)
@@ -430,21 +432,35 @@ private class VoiceInputActionWindow(
                 Log.i("HarfTinyAsr", "Roman Urdu for ${text.length} characters in " +
                         "${(System.nanoTime() - start) / 1_000_000} ms")
                 if (wasFinished || isClosed) break
-                inputTransaction.updatePartial(
-                    ModelOutputSanitizer.sanitize(roman, inputTransaction.textContext))
+                inputTransaction.updatePartial(tidy(roman))
             }
         }
     }
 
     override fun partialResult(result: String) {
         manager.getLifecycleScope().launch(Dispatchers.Main) {
-            if (live != null && isRomanUrdu(result)) {
-                convertLive(result)
+            val text = spoken(result)
+            if (live != null && isRomanUrdu(text)) {
+                convertLive(text)
             } else {
-                val sanitized = ModelOutputSanitizer.sanitize(localiseOutput(result), inputTransaction.textContext)
-                inputTransaction.updatePartial(sanitized)
+                inputTransaction.updatePartial(tidy(localiseOutput(text)))
             }
         }
+    }
+
+    private fun spoken(text: String): String =
+        if (context.getSetting(HARF_VOICE_SPOKEN_COMMANDS)) SpokenCommands.apply(text) else text
+
+    /** The sanitizer trims, which would lose a spoken "new line" at either end. */
+    private fun tidy(text: String): String {
+        val before = text.takeWhile { it == '\n' }
+        val rest = text.substring(before.length)
+        val after = rest.takeLastWhile { it == '\n' }
+        val body = ModelOutputSanitizer.sanitize(rest.dropLast(after.length), inputTransaction.textContext)
+        // A mark said by itself goes right after the word before it
+        val attached = before.isNotEmpty() || body.trimStart().firstOrNull()?.let {
+            it in ",.?!\u060C\u061F\u06D4" } == true
+        return before + (if (attached) body.trimStart() else body) + after
     }
 
     override fun languageDetected(language: Language) {

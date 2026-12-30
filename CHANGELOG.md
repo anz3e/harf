@@ -7,6 +7,7 @@ All notable changes to Harf Keyboard are documented here.
 ## [0.37-urdu9] - 2026-12-31
 
 ### Added
+- **Spoken commands** in voice typing: say "new line", "new paragraph", "comma", "full stop", "question mark" or "exclamation mark", in English or Urdu. Off until switched on under Voice input.
 - **Tap map:** each key now shows a fading blob for where your taps land and how far they scatter. Once it has done clearly better than the keys as drawn, autocorrect goes by it.
 
 ### Changed

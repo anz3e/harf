@@ -830,6 +830,8 @@ class Run:
                 "harfAdvanced", "Advanced",
                 ("Suggestion bar", "Animate suggestions", "Autofill in the bar",
                  "Smart suggestions", "Smart key detection", "Where your taps land")))
+            self.check("New: spoken commands switch", lambda: self.page_rows(
+                "voiceInput", "Voice typing", ("Spoken commands",)))
             self.check("New: space bar swipe cannot switch language", self.space_swipe_choices)
             self.check("New: hold space to change language", self.space_languages)
             self.check("New: turn a language off", self.language_off)

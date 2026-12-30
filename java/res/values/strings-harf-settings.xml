@@ -34,6 +34,7 @@
     <string-array name="harf_whats_new">
         <item>Voice typing uses your Roman Urdu spellings, accents included.</item>
         <item>An Urdu keyboard now decides which script voice typing writes.</item>
+        <item>New: spoken commands like \"new line\" and \"comma\". Turn them on under Voice input.</item>
         <item>The tap map shows a blob for each key, and helps autocorrect once it has proved itself.</item>
         <item>Hold the space bar to change language. The arrows and swiping to switch are gone.</item>
         <item>Suggestions &amp; correction is tidier, with Your words and Advanced on their own pages.</item>
@@ -84,6 +85,8 @@
     <string name="harf_taps_explained">Each blob shows where your taps on a key land and how far they scatter. A word counts only if it stays. Autocorrect uses the map only once it has clearly done better. Only these distances are kept, never what you type, and nothing from password or incognito fields.</string>
     <string name="harf_taps_close">Close</string>
     <string name="harf_taps_reset">Reset</string>
+    <string name="harf_voice_spoken_commands">Spoken commands</string>
+    <string name="harf_voice_spoken_commands_subtitle">Say “new line”, “comma”, “full stop” or “question mark” to type them</string>
     <string name="harf_suggestions_section_suggestions">Suggestions</string>
     <string name="harf_suggestions_section_more">More</string>
     <string name="harf_your_words_subtitle">Dictionary, blocked words, learning</string>

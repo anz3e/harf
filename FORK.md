@@ -55,6 +55,7 @@ Paths are relative to the repo root.
 | `PredictiveText.kt`, `SettingsNavigator.kt` | new `harfYourWords` and `harfAdvanced` pages | the page had 18 rows |
 | `utils/TapMap.kt`, `TapLearner.kt`, `TapMapDialog.kt` | spread per key, shadow score, drawn as blobs | a single average hid the scatter |
 | `LanguageModel.kt`, `LanguageModelFacilitator.kt` | tap positions are moved by the map before autocorrect sees them, once it has proved better | no model retraining |
+| `utils/SpokenCommands.kt`, `VoiceInputAction.kt`, `VoiceInput.kt` | "new line", "comma" and the like, off by default | written here; idea seen in ImpTrax Urdu Dictator's readme |
 | `PointerTracker.java`, `InputLogic.java`, `UndoRedoActions.kt` | landing point for slid taps; learned words are held until they stay | the crossover point was recorded; deleted words were counted |
 
 ### Added in 0.37-urdu8

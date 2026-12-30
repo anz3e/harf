@@ -16,6 +16,7 @@ import org.futo.inputmethod.latin.uix.CAN_EXPAND_SPACE
 import org.futo.inputmethod.latin.uix.DISALLOW_SYMBOLS
 import org.futo.inputmethod.latin.uix.ENABLE_SOUND
 import org.futo.inputmethod.latin.uix.HARF_VOICE_AUTO_LANGUAGE
+import org.futo.inputmethod.latin.uix.HARF_VOICE_SPOKEN_COMMANDS
 import org.futo.inputmethod.latin.uix.HARF_VOICE_ENGINE
 import org.futo.inputmethod.latin.uix.VoiceEngine
 import org.futo.inputmethod.latin.uix.PREFER_BLUETOOTH
@@ -144,6 +145,12 @@ val VoiceInputMenu = UserSettingsMenu(
             visibilityCheck = visibilityCheckUrdu,
             appearInSearchIfVisibilityCheckFailed = false
         ),
+
+        userSettingToggleDataStore(
+            title = R.string.harf_voice_spoken_commands,
+            subtitle = R.string.harf_voice_spoken_commands_subtitle,
+            setting = HARF_VOICE_SPOKEN_COMMANDS
+        ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
 
         userSettingToggleDataStore(
             title = R.string.voice_input_settings_use_personal_dict,

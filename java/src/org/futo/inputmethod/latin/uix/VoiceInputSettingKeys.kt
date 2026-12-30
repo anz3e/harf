@@ -90,6 +90,12 @@ val ANIMATE_BUBBLE = SettingsKey(
     default = true
 )
 /** What turns speech into text, see [VoiceEngine]. */
+/** Saying "new line", "comma" and the like types it, see SpokenCommands. */
+val HARF_VOICE_SPOKEN_COMMANDS = SettingsKey(
+    key = booleanPreferencesKey("harf_voice_spoken_commands"),
+    default = false
+)
+
 val HARF_VOICE_ENGINE = SettingsKey(
     key = stringPreferencesKey("harf_voice_engine"),
     default = "live"
